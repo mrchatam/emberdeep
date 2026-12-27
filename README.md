@@ -58,7 +58,7 @@ Exact bindings are also shown in-game on the title screen and tutorial prompts. 
 
 ## Development time
 
-Rough estimate, not a timesheet: Emberdeep took **on the order of ten hours of combined human + agent work spread over 25–27 December 2026** — roughly **4–7 hours of human direction, feedback and testing** by Ali, plus a similar amount of **agent runtime** across Google AI Studio Build (Gemini) sessions and Muse build/playtest/fix sessions. Individual agent runs ranged from minutes to about an hour; much of the human time was reviewing builds, correcting design intent, and testing, rather than writing code. Treat the total as an honest order-of-magnitude figure: a weekend-scale experiment, not a months-long production.
+Rough estimate, not a timesheet: Emberdeep took **on the order of ten hours of combined human + agent work on 27 December 2026** — one intense day, from the first version in the small hours (Helsinki time) through the AI Studio build, playtesting, fixes and publishing that afternoon. Roughly **4–7 hours of that was human direction, feedback and testing** by Ali, plus a similar amount of **agent runtime** across Google AI Studio Build (Gemini) and Muse build/playtest/fix sessions. Individual agent runs ranged from minutes to about an hour; much of the human time was reviewing builds, correcting design intent, and testing, rather than writing code. Treat the total as an honest order-of-magnitude figure: a one-day experiment, not a months-long production.
 
 ## Credits
 
