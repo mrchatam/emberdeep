@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emberdeep — The Lantern Below</title>
+  <meta name="description" content="Descend 24 procedural dungeon floors and 190+ chambers across 6 hand-crafted biomes, battle 29 monster kinds and 12 bosses, wield 49 handcrafted weapons, and build your hero across 4 races, 5 classes, and 20 class skills.">
+  <meta property="og:title" content="Emberdeep — The Lantern Below">
+  <meta property="og:description" content="An original manhwa-styled offline action dungeon crawler with 24 floors, 6 biomes, 190+ chambers, 29 monster kinds, 12 bosses, 49 weapons, elemental reactions, and Pathfinder d20 skill checks.">
+  <link rel="stylesheet" href="./styles/game.css">
+</head>
+<body data-state="title">
+  <main id="stage">
+    <canvas id="game" width="1280" height="720" tabindex="0"
+      aria-label="Emberdeep — The Lantern Below. Move with WASD, aim with mouse, left-click for fast combo, right-click for heavy guard-break, Q and R for class skills, Shift to dash, C to dodge roll, X to sneak, E for skill checks, F to equip, Tab for pack."></canvas>
+    <div id="a11y-controls" class="sr-only" aria-label="Game Actions">
+      <button id="btn-start" type="button" data-start="true">Explore the Emberdeep</button>
+      <button id="btn-resume" type="button">Resume Game</button>
+      <button id="btn-restart" type="button">Explore Again</button>
+      <button id="btn-mute" type="button">Toggle Sound</button>
+    </div>
+    <p id="status" class="sr-only" role="status" aria-live="polite"></p>
+  </main>
+
+  <script src="./src/core/config.js"></script>
+  <script src="./src/core/random.js"></script>
+  <script src="./src/core/pools.js"></script>
+  <script src="./src/core/input.js"></script>
+  <script src="./src/world/dungeon.js"></script>
+  <script src="./src/world/fov.js"></script>
+  <script src="./src/systems/combat-director.js"></script>
+  <script src="./src/systems/chemistry.js"></script>
+  <script src="./src/systems/progression.js"></script>
+  <script src="./src/world/entities.js"></script>
+  <script src="./src/audio/synth.js"></script>
+  <script src="./src/systems/combat.js"></script>
+  <script src="./src/systems/tutorial.js"></script>
+  <script src="./src/render/sprites.js"></script>
+  <script src="./src/render/assets.js"></script>
+  <script src="./src/render/lighting.js"></script>
+  <script src="./src/render/hall-art.js"></script>
+  <script src="./src/render/character-art.js"></script>
+  <script src="./src/render/world.js"></script>
+  <script src="./src/ui/hud.js"></script>
+  <script src="./src/ui/screens.js"></script>
+  <script src="./src/main.js"></script>
+</body>
+</html>

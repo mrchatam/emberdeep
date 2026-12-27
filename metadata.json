@@ -1,0 +1,5 @@
+{
+  "name": "Cindercrypt — Agentic Dungeon Crawler Studio",
+  "description": "An action dungeon crawler and complete game studio engineered with deterministic 60 Hz physics, cyclic dungeon generation, symmetric shadowcasting, attack-token group AI, elemental chemistry, dynamic lighting, and procedural audio DSP.",
+  "requestFramePermissions": []
+}
