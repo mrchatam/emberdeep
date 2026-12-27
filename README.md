@@ -1,20 +1,17 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Emberdeep — The Lantern Below
 
-# Run and deploy your AI Studio app
+**Play it:** https://mrchatam.github.io/emberdeep/
 
-This contains everything you need to run your app locally.
+A fully AI-generated dungeon crawler game project. The game was built by AI coding agents — Google AI Studio Build (Gemini) for the main build, with later playtest fixes by Muse — under human direction, design feedback and testing by Ali Mahmoudnia. Code, art direction, systems and content were produced by AI agents; no part is presented as hand-written.
 
-View your app in AI Studio: https://ai.studio/apps/dacb30d5-e975-479b-81b3-65277597b438
+Descend 24 procedural dungeon floors across 6 biomes, battle 29 monster kinds and 12 bosses, wield 49 weapons, and build your hero across 4 races, 5 classes and 20 class skills. Stat checks (push, sneak, dispel) open optional paths; bond a pet at the merchant, hire a companion, light checkpoint lanterns, and face the Warden.
 
-## Run Locally
+## Controls
+- Move: WASD / arrows · Attack: mouse / J · Skills: Q/E/R · Dodge/dash: Space/Shift
+- Interact: F · Pack/inventory: Tab/I · Map: M · Mute: 0
+- Exact bindings are shown in-game on the title and tutorial prompts.
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## About this project
+- Static HTML5/canvas game, runs offline in the browser, no build step for the hosted version (`docs/index.html` is a single self-contained file).
+- Source lives in `game/` (readable modules); the hosted build inlines assets for GitHub Pages.
+- This is an AI-generated experiment published for anyone to play and inspect.
