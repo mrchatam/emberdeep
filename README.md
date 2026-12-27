@@ -56,6 +56,10 @@ Exact bindings are also shown in-game on the title screen and tutorial prompts. 
 - Source lives in [`game/`](game/) as readable single-job modules; [`docs/index.html`](docs/index.html) is the single self-contained file served by GitHub Pages (assets inlined, works offline once loaded).
 - The Vite/TypeScript wrapper at the repo root is the original AI Studio project shell.
 
+## Development time
+
+Rough estimate, not a timesheet: Emberdeep took **on the order of ten hours of combined human + agent work spread over 25–27 December 2026** — roughly **4–7 hours of human direction, feedback and testing** by Ali, plus a similar amount of **agent runtime** across Google AI Studio Build (Gemini) sessions and Muse build/playtest/fix sessions. Individual agent runs ranged from minutes to about an hour; much of the human time was reviewing builds, correcting design intent, and testing, rather than writing code. Treat the total as an honest order-of-magnitude figure: a weekend-scale experiment, not a months-long production.
+
 ## Credits
 
 - **Direction, design feedback, testing:** Ali Mahmoudnia ([@mrchatam](https://github.com/mrchatam))
