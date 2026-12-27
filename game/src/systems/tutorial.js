@@ -23,6 +23,7 @@
       step: 0,
       completed: false,
       movedDist: 0,
+      done: {},
       bannerTimer: 0,
       lastCompletedTitle: '',
     };
@@ -37,27 +38,28 @@
   function notify(G, eventName, amount = 0) {
     const t = G && G.tutorial;
     if (!t || !t.active || t.completed) return false;
-    const cur = STEPS[t.step];
-    if (!cur) return false;
+    if (!t.done) t.done = {};
 
-    if (eventName === 'move' && cur.event === 'move') {
+    // Out-of-order friendly: any demonstrated mechanic counts whenever it
+    // happens; the banner always shows the earliest not-yet-done step.
+    if (eventName === 'move') {
       t.movedDist += amount;
       if (t.movedDist < 72) return false;
-    } else if (cur.event !== eventName) {
-      if (eventName === 'key' && cur.id === 'explore') {
-        // matches
-      } else {
-        return false;
-      }
     }
+    const matched = STEPS.find((s) => s.event === eventName && !t.done[s.id]);
+    if (!matched) return false;
+    t.done[matched.id] = true;
 
-    t.lastCompletedTitle = cur.title;
+    const next = STEPS.findIndex((s) => !t.done[s.id]);
+    t.lastCompletedTitle = matched.title;
     t.bannerTimer = 2.4;
-    t.step++;
     if (ED.audio) ED.audio.playSfx('pickup');
-    if (t.step >= STEPS.length) {
+    if (next === -1) {
+      t.step = STEPS.length;
       t.completed = true;
       t.active = false;
+    } else {
+      t.step = next;
     }
     return true;
   }

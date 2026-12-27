@@ -101,7 +101,7 @@
         // Hysteresis prevents oscillating every frame between tiers.
         if (filled >= 15) {
           if (avgMs > 26) quality = 'low';
-          else if (avgMs > 20 && quality === 'high') quality = 'medium';
+          else if (avgMs > 19 && quality === 'high') quality = 'medium';
           else if (avgMs < 17 && quality === 'medium') quality = 'high';
           else if (avgMs < 21 && quality === 'low') quality = 'medium';
         }

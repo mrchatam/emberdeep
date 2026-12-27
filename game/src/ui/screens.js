@@ -424,7 +424,7 @@
       ctx.fillStyle = '#fef3c7';
       ctx.font = '600 13px system-ui, sans-serif';
       ctx.fillText(
-        `${preview.weapon.name} (${pStats.dmg} DMG · ${preview.weapon.element.toUpperCase()})   ·   ${petDef.name} (Spirit Pet)   ·   ${compDef.name} (${compDef.title})`,
+        `${preview.weapon.name} (${pStats.dmg} DMG · ${preview.weapon.element.toUpperCase()})   ·   ${petDef.name} (bond at Mara's merchant stall with gold)   ·   ${compDef.name} (${compDef.title})`,
         infoX, 368, infoW
       );
 
@@ -550,7 +550,7 @@
       ctx.textAlign = 'left';
       ctx.fillStyle = '#5eead4';
       ctx.font = '800 10.5px system-ui, sans-serif';
-      ctx.fillText('ATTUNED EXPEDITION ALLIES (BY ANCESTRAL RACE)', 88, 438);
+      ctx.fillText('ATTUNED ALLIES (BY RACE) · PET BONDS AT MERCHANT', 88, 438);
       ctx.restore();
 
       // Spirit Pet preview (left half)
@@ -565,7 +565,7 @@
       ctx.textAlign = 'left';
       ctx.fillStyle = '#94a3b8';
       ctx.font = '700 9.5px system-ui, sans-serif';
-      ctx.fillText('SPIRIT PET (T1→T3)', 160, 474);
+      ctx.fillText('SPIRIT PET (T1→T3) · BOND AT MERCHANT WITH GOLD', 160, 474);
       ctx.fillStyle = petDef.color || '#ffd166';
       ctx.font = '700 13.5px system-ui, sans-serif';
       ctx.fillText(petDef.name, 160, 493);
@@ -935,7 +935,7 @@
           name: 'Warden Trial',
           sub: '3 Vanguard Waves → THE WARDEN',
           color: '#f43f5e',
-          desc: 'Skip exploration and fight straight in the Obsidian Sanctum. Clear 3 escalating waves for rapid relic drops before THE WARDEN descends.',
+          desc: 'Skip exploration: warmup waves in the Obsidian Sanctum to level up and earn relics, then THE WARDEN descends. Use the waves — arrive at the boss stronger.',
         },
         {
           id: 'endless',
@@ -1589,7 +1589,7 @@
     const petTier = G.pet ? (G.pet.tier || 1) : 0;
     const petLine = petDef
       ? `${petDef.name} · Tier ${petTier}/3${petDef.tierNames && petDef.tierNames[petTier - 1] ? ` (${petDef.tierNames[petTier - 1]})` : ''}`
-      : 'None (Floor 1 Guardian / Mara)';
+      : 'None yet — bond at Mara the merchant with gold';
     ctx.fillText(`Pet: ${petLine}`, rx, y + 322, 308);
 
     const comp = G.companion;
@@ -1639,6 +1639,14 @@
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '600 14px system-ui, sans-serif';
     ctx.fillText(`Floor ${G.depth} · Level ${G.player.level} · ${G.kills} Slain · ${G.player.gold}g`, VIEW_W / 2, y + 102);
+    if (!isWin && !isPause) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 11.5px system-ui, sans-serif';
+      ctx.fillText(G.hasCheckpointSave
+        ? 'Revive at your last lit checkpoint — death toll: 20% of gold.'
+        : 'No checkpoint lit — light Lantern Checkpoints to save your run.',
+        VIEW_W / 2, y + 122);
+    }
 
     if (isPause) {
       drawButton(ctx, hitboxes, { x: VIEW_W / 2 - 115, y: y + 136, w: 230, h: 42 }, 'RESUME [Esc]', {

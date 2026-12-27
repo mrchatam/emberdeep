@@ -146,8 +146,8 @@
       ctx.translate(m.x, m.y);
       ctx.rotate(m.telegraphAngle);
       const len = m.kind === 'warden' ? 245 : 195;
-      const w = m.radius * 1.32;
-      ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + progress * 0.26})`;
+      const w = m.radius * 1.18;
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.07 + progress * 0.15})`;
       ctx.beginPath();
       ctx.moveTo(0, -w * 0.7);
       ctx.lineTo(len, -w * 0.95);
@@ -156,7 +156,7 @@
       ctx.lineTo(0, w * 0.7);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = `rgba(248, 113, 113, ${0.28 + progress * 0.35})`;
+      ctx.fillStyle = `rgba(248, 113, 113, ${0.14 + progress * 0.22})`;
       ctx.fillRect(0, -w * 0.55, len * progress, w * 1.1);
       ctx.strokeStyle = `rgba(254, 202, 202, ${0.55 + progress * 0.45})`;
       ctx.lineWidth = 2;
@@ -165,7 +165,7 @@
       const r = (m.telegraphTarget && m.telegraphTarget.r) || 92;
       ctx.beginPath();
       ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(239, 68, 68, ${0.12 + progress * 0.22})`;
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.06 + progress * 0.13})`;
       ctx.fill();
       ctx.strokeStyle = `rgba(252, 165, 165, ${0.7 * pulse})`;
       ctx.lineWidth = 2.4;
@@ -179,7 +179,7 @@
       const tx = m.telegraphTarget.x, ty = m.telegraphTarget.y;
       ctx.beginPath();
       ctx.arc(tx, ty, 112, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(192, 132, 252, ${0.12 + progress * 0.22})`;
+      ctx.fillStyle = `rgba(192, 132, 252, ${0.06 + progress * 0.13})`;
       ctx.fill();
       ctx.strokeStyle = `rgba(244, 63, 94, ${0.75 * pulse})`;
       ctx.lineWidth = 2.4;
@@ -194,9 +194,9 @@
       ctx.translate(m.x, m.y);
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, r, m.telegraphAngle - 0.95, m.telegraphAngle + 0.95);
+      ctx.arc(0, 0, r, m.telegraphAngle - 0.82, m.telegraphAngle + 0.82);
       ctx.closePath();
-      ctx.fillStyle = `rgba(239, 68, 68, ${0.18 + progress * 0.30})`;
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.09 + progress * 0.17})`;
       ctx.fill();
       ctx.strokeStyle = `rgba(254, 202, 202, ${0.8 * pulse})`;
       ctx.lineWidth = 2;
@@ -1090,10 +1090,10 @@
     }
 
     // Crisp Hero Focal Ground Rim & Soft Contact Shadow (instant thumbnail-scale hero readability!)
-    drawGlow(ctx, p.x, p.y + 8, 28, '#ffd166', 0.16);
+    drawGlow(ctx, p.x, p.y + 8, 32, '#ffd166', 0.24);
     dropShadow(ctx, p.x, p.y + 16, race.id === 'dwarf' ? 17 : 15, 6.5, 0.62);
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 224, 138, 0.38)';
+    ctx.strokeStyle = 'rgba(255, 224, 138, 0.62)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 16, race.id === 'dwarf' ? 18 : 16, 7.2, 0, 0, Math.PI * 2);
@@ -1102,6 +1102,7 @@
 
     ctx.save();
     ctx.translate(p.x, p.y + (p.sneaking ? 4 : 0));
+    ctx.scale(1.15, 1.15); // readability: hero sprite +15% (visual only)
     if (race.id === 'dwarf') ctx.scale(1.09, 0.91);
     else if (race.id === 'elf') ctx.scale(0.95, 1.05);
 
@@ -1238,6 +1239,7 @@
 
     ctx.save();
     ctx.translate(m.x, m.y + walkHop);
+    if (m.kind !== 'warden') ctx.scale(1.15, 1.15); // readability: monster sprite +15% (visual only)
     if (m.trait === 'stealth') ctx.globalAlpha = m.stealthAlpha ?? 0.4;
 
     // Regal rotating Floor Boss crest halo beneath any named Floor Boss (Bosses 1–11)

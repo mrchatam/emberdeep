@@ -379,7 +379,7 @@
 
     if (G.runMode === 'bossrush') {
       G.trial = { active: true, wave: 1, maxWaves: 4, intermission: 0, waveCleared: false, bossSpawned: false };
-      combat.addLog(G, 'Warden Trial — Wave 1/3: Defeat the Crypt Vanguard for relics & powers!', '#ffd166');
+      combat.addLog(G, 'Warden Trial — warmup waves first: level up & earn relics before THE WARDEN descends!', '#ffd166');
     } else {
       G.trial = null;
       const th = cfg.themeForDepth ? cfg.themeForDepth(depth) : (cfg.THEMES[Math.min(cfg.THEMES.length - 1, depth)] || cfg.THEMES[1]);
@@ -697,7 +697,7 @@
         audio.playSfx('power');
         combat.emitRing(G, prop.x, prop.y, 82, '#ffd166', 0.4);
         combat.emitFloater(G, prop.x, prop.y - 24, 'CHECKPOINT SAVED', '#ffd166', true);
-        combat.addLog(G, 'Lantern Checkpoint lit & saved.', '#ffd166');
+        combat.addLog(G, 'Checkpoint saved. Death returns you here and costs 20% of your gold — progress since this lantern is lost.', '#ffd166');
         return true;
       }
       if (prop.kind === 'cage' && !prop.opened) {

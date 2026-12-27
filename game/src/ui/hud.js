@@ -20,8 +20,8 @@
     if (typeof document === 'undefined') return null;
     if (!minimapCanvas) {
       minimapCanvas = document.createElement('canvas');
-      minimapCanvas.width = GRID_W * 2;
-      minimapCanvas.height = GRID_H * 2;
+      minimapCanvas.width = GRID_W * 3;
+      minimapCanvas.height = GRID_H * 3;
     }
     if (!dungeon._minimapDirty) return minimapCanvas;
     const g = minimapCanvas.getContext('2d');
@@ -36,7 +36,7 @@
             : th.biome === 'crystal' ? 'rgba(196, 181, 253, 0.42)'
             : th.biome === 'reliquary' ? 'rgba(232, 121, 249, 0.42)'
             : 'rgba(183, 156, 255, 0.42)';
-          g.fillRect(x * 2, y * 2, 2, 2);
+          g.fillRect(x * 3, y * 3, 3, 3);
         }
       }
     }
@@ -437,7 +437,7 @@
       ctx.fillRect(bx2 + bw2 * 0.5, 36, 2, 11);
     } else if (G.trial && G.trial.active) {
       const alive = G.monsters.filter((m) => m.hp > 0).length;
-      const pillW = 430;
+      const pillW = 540;
       const px2 = (VIEW_W - pillW) / 2;
       roundRect(ctx, px2, 14, pillW, 42, 8);
       ctx.fillStyle = 'rgba(13, 10, 24, 0.82)';
@@ -459,7 +459,7 @@
         const nextLabel = G.trial.wave >= 3 ? `THE WARDEN descends in ${secs}s` : `Wave ${G.trial.wave + 1} in ${secs}s`;
         ctx.fillText(`Relics Dropped! Equip [F] · ${nextLabel}  ([E] Ready)`, VIEW_W / 2, 44);
       } else {
-        ctx.fillText(`Defeat the vanguard to earn powers & relics (${alive} remaining)`, VIEW_W / 2, 44);
+        ctx.fillText(`Warmup waves — level up & earn relics before THE WARDEN (${alive} remaining)`, VIEW_W / 2, 44);
       }
     } else {
       const obj = G.depth >= FINAL_FLOOR && G.runMode !== 'endless'
@@ -483,14 +483,30 @@
       ctx.fillText(`${floorLabel} · ${th.name.toUpperCase()} · ${diff.name.toUpperCase()}`, VIEW_W / 2, 26);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '600 12px system-ui, sans-serif';
-      ctx.fillText(obj, VIEW_W / 2, 42);
+      // Direction hint toward the current objective target
+      let objText = obj;
+      const target = p.hasKey && G.dungeon.stairs
+        ? { x: (G.dungeon.stairs.x + 0.5) * TILE, y: (G.dungeon.stairs.y + 0.5) * TILE }
+        : (() => { const kb = G.monsters.find((m) => m.hp > 0 && (m.keyBearer || m.boss));
+                   return kb ? { x: kb.x, y: kb.y } : null; })();
+      if (target) {
+        const dx = target.x - p.x, dy = target.y - p.y;
+        const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
+        if (distTiles > 3) {
+          const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+          const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
+          objText = `${obj}  ${arrow} ${distTiles}t`;
+        }
+      }
+      ctx.fillText(objText, VIEW_W / 2, 42);
     }
 
     // =========================================================================
     // 3) TOP-RIGHT: Offscreen-Cached Biome Minimap + Gold/Key/Kills + Mute/Pause
     // =========================================================================
-    const mmW = GRID_W * 2;
-    const mmH = GRID_H * 2;
+    const MM = 3; // px per tile (was 2 — minimap 50% larger)
+    const mmW = GRID_W * MM;
+    const mmH = GRID_H * MM;
     const mmX = VIEW_W - mmW - 22;
     const mmY = 16;
 
@@ -509,7 +525,7 @@
       const st = G.dungeon.stairs;
       if (G.dungeon.explored[st.y][st.x]) {
         ctx.fillStyle = p.hasKey ? '#ffd166' : '#a78bfa';
-        ctx.fillRect(mmX + st.x * 2 - 2, mmY + st.y * 2 - 2, 5, 5);
+        ctx.fillRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
       }
     }
     const visMap = G.dungeon.visible;
@@ -520,7 +536,7 @@
       const seen = isArenaMap || (visMap ? (visMap[ty] && visMap[ty][tx]) : (G.dungeon.explored[ty] && G.dungeon.explored[ty][tx]));
       if (seen) {
         ctx.fillStyle = m.keyBearer ? '#ffd166' : m.vaultGuard ? '#f59e0b' : '#ef4444';
-        ctx.fillRect(mmX + tx * 2 - 1, mmY + ty * 2 - 1, m.keyBearer ? 4 : 2.5, m.keyBearer ? 4 : 2.5);
+        ctx.fillRect(mmX + tx * MM - 1.5, mmY + ty * MM - 1.5, m.keyBearer ? 6 : 3.5, m.keyBearer ? 6 : 3.5);
       }
     }
     if (G.dungeon.arenaSpec && G.dungeon.arenaSpec.conduitPylons) {
@@ -528,12 +544,25 @@
         if (!pl.lit || pl.destroyed) continue;
         const px = Math.floor(pl.x / TILE), py = Math.floor(pl.y / TILE);
         ctx.fillStyle = '#ff9a3c';
-        ctx.fillRect(mmX + px * 2 - 2, mmY + py * 2 - 2, 4.5, 4.5);
+        ctx.fillRect(mmX + px * MM - 2.5, mmY + py * MM - 2.5, 5.5, 5.5);
       }
+    }
+    // Guidance markers on explored tiles: merchant (gold $), checkpoint (amber), shrine (violet)
+    for (const pr of G.props) {
+      if (pr.broken) continue;
+      const kind = pr.kind;
+      if (kind !== 'merchant' && kind !== 'checkpoint' && kind !== 'shrine') continue;
+      const mtx = Math.floor(pr.x / TILE), mty = Math.floor(pr.y / TILE);
+      if (!isArenaMap && !(G.dungeon.explored[mty] && G.dungeon.explored[mty][mtx])) continue;
+      ctx.fillStyle = kind === 'merchant' ? '#ffd166' : kind === 'checkpoint' ? '#f59e0b' : '#c084fc';
+      ctx.beginPath();
+      ctx.arc(mmX + mtx * MM + 1.5, mmY + mty * MM + 1.5, kind === 'merchant' ? 3.6 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1; ctx.stroke();
     }
     const ptx = Math.floor(p.x / TILE), pty = Math.floor(p.y / TILE);
     ctx.fillStyle = '#5eead4';
-    ctx.fillRect(mmX + ptx * 2 - 2, mmY + pty * 2 - 2, 4.5, 4.5);
+    ctx.fillRect(mmX + ptx * MM - 3, mmY + pty * MM - 3, 6.5, 6.5);
 
     const cy = mmY + mmH + 17;
     ctx.font = '800 11px system-ui, sans-serif';

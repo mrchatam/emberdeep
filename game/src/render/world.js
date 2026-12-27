@@ -442,7 +442,7 @@
             ctx.fillStyle = '#070811';
             ctx.fillRect(tx * TILE, ty * TILE, TILE + 1, TILE + 1);
           } else if (visRow && !visRow[tx]) {
-            ctx.fillStyle = 'rgba(7, 8, 17, 0.34)';
+            ctx.fillStyle = 'rgba(7, 8, 17, 0.22)';
             ctx.fillRect(tx * TILE, ty * TILE, TILE + 1, TILE + 1);
           }
         }
@@ -495,9 +495,9 @@
     c.width = VIEW_W;
     c.height = VIEW_H;
     const g = c.getContext('2d');
-    const grad = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.34, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.65);
+    const grad = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.42, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.72);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(6,4,14,0.58)');
+    grad.addColorStop(1, 'rgba(6,4,14,0.40)');
     g.fillStyle = grad;
     g.fillRect(0, 0, VIEW_W, VIEW_H);
     cachedVignette = c;
@@ -505,7 +505,8 @@
   }
 
   function drawVignette(ctx, G) {
-    const vig = getVignetteCanvas();
+    // Perf: fullscreen vignette blit is one of 3 huge drawImages/frame; skip at low quality.
+    const vig = (G.perf && G.perf.quality === 'low') ? null : getVignetteCanvas();
     if (vig) ctx.drawImage(vig, 0, 0);
 
     const hpRatio = G.player.hp / Math.max(1, G.player.maxHp);

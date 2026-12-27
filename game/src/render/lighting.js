@@ -11,7 +11,7 @@
   const { isWall } = dng;
   const { drawGlow } = spr;
 
-  const SCALE = 0.5;
+  const SCALE = 0.4; // perf: smaller lightmap, soft veil hides resolution
   const LW = Math.round(VIEW_W * SCALE);
   const LH = Math.round(VIEW_H * SCALE);
   let lightCanvas = null;
@@ -73,8 +73,8 @@
     lightCtx.globalCompositeOperation = 'source-over';
     lightCtx.clearRect(0, 0, LW, LH);
     let fogRgb = th.fog || '10,12,26';
-    const baseAlpha = th.ambientAlpha != null ? Math.min(0.56, Math.max(0.46, th.ambientAlpha * 0.86)) : 0.50;
-    let fogAlpha = isBoss ? 0.40 : baseAlpha;
+    const baseAlpha = th.ambientAlpha != null ? Math.min(0.47, Math.max(0.38, th.ambientAlpha * 0.74)) : 0.42; // brightened ~13% for readability
+    let fogAlpha = isBoss ? 0.34 : baseAlpha;
     if (isBoss && warden) {
       if (bossPhase === 2) {
         fogRgb = '32, 10, 14';
@@ -92,7 +92,7 @@
     lightCtx.scale(SCALE * zoom, SCALE * zoom);
     lightCtx.translate(-camX, -camY);
 
-    const rays = quality === 'low' ? 36 : quality === 'medium' ? 54 : 72;
+    const rays = quality === 'low' ? 32 : quality === 'medium' ? 44 : 56; // perf: fewer lantern rays, polygon still smooth at veil scale
     const poly = castLanternPoly(G.dungeon, p.x, p.y, lanternR, rays);
 
     lightCtx.globalCompositeOperation = 'destination-out';
@@ -177,7 +177,7 @@
     }
 
     // Luminous biome decor (crystal spires, glowing mushrooms, lava cracks, braziers)
-    if (G.dungeon.decor) {
+    if (G.dungeon.decor && quality !== 'low') {
       for (const d of G.dungeon.decor) {
         if (d.kind !== 'crystal' && d.kind !== 'mushroom' && d.kind !== 'lava_crack' && d.kind !== 'brazier_deco') continue;
         const dtx = Math.floor(d.x / TILE), dty = Math.floor(d.y / TILE);
@@ -207,12 +207,12 @@
       }
     }
     // Luminous magic projectiles & rare floor loot pierce shadow pools cleanly!
-    if (G.projectiles) {
+    if (G.projectiles && quality === 'high') {
       for (const pr of G.projectiles) {
         cutPool(pr.x, pr.y, pr.kind === 'orb' ? 96 : 64, 0.72);
       }
     }
-    if (G.loot) {
+    if (G.loot && quality !== 'low') {
       for (const it of G.loot) {
         if (it.kind === 'gold') continue;
         const ltx = Math.floor(it.x / TILE), lty = Math.floor(it.y / TILE);
@@ -234,7 +234,7 @@
       ctx.globalCompositeOperation = 'screen';
       // Dual-layer Keeper Lantern wash: wide golden spill + warm inner core
       drawGlow(ctx, p.x, p.y, 225 + owlBonus * 0.45, '#ff9d2e', 0.22);
-      drawGlow(ctx, p.x, p.y - 4, 88, '#ffe08a', 0.16);
+      if (quality === 'high') drawGlow(ctx, p.x, p.y - 4, 88, '#ffe08a', 0.16);
 
       const torchBloom = isBoss && warden && bossPhase >= 3 ? '#c084fc' :
         isBoss && warden && bossPhase === 2 ? '#ff6b2b' :
@@ -249,7 +249,7 @@
         if (tx < view.x0 - 130 || tx > view.x1 + 130 || ty < view.y0 - 130 || ty > view.y1 + 130) continue;
         const pulse = 1 + Math.sin(time * 9 + t.phase) * 0.08;
         drawGlow(ctx, tx, ty + 6, 134 * pulse, torchBloom, 0.30);
-        drawGlow(ctx, tx, ty, 46 * pulse, torchCore, 0.22);
+        if (quality === 'high') drawGlow(ctx, tx, ty, 46 * pulse, torchCore, 0.22);
       }
       // Active combat slash arcs cast crisp elemental light flashes onto nearby stone!
       if (G.fx && G.fx.slashTrails) {
@@ -295,7 +295,7 @@
     const th = themeFor(depth);
     const colA = th.emberA || '#ffd166';
     const colB = th.emberB || '#c4a8ff';
-    const count = quality === 'medium' ? 14 : 24;
+    const count = quality === 'medium' ? 10 : 16;
     ctx.save();
     for (let i = 0; i < count; i++) {
       const seed = i * 97.31;

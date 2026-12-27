@@ -44,8 +44,11 @@
   function emitFloater(G, x, y, text, color = '#fff', big = false) {
     if (!G || !G.fx) return;
     const f = G.fx.floaters.acquire();
-    const spread = [-24, 24, 0, -14, 14][floaterSlot % 5];
-    const lift = (floaterSlot % 3) * 10;
+    // Lane separation: big announcements (skill names) ride a high lane,
+    // damage numbers a lower, wider lane — they no longer overlap.
+    const isNumber = /^-?[\d]/.test(String(text)) || /^(CRIT|BACKSTAB)/.test(String(text));
+    const spread = isNumber ? [-38, 38, -20, 20, 0][floaterSlot % 5] : [-10, 10, 0][floaterSlot % 3];
+    const lift = isNumber ? (floaterSlot % 3) * 13 : 46 + (floaterSlot % 2) * 18;
     floaterSlot++;
     f.x = x + spread;
     f.y = y - 22 - lift;
