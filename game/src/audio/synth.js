@@ -10,6 +10,8 @@
   let sfxBus = null;
   let noiseBuf = null;
   let muted = false;
+  let musicVol = 1;
+  let sfxVol = 1;
   let bgmTimer = 0;
   let bgmStep = 0;
   let lastPitchIdx = -1;
@@ -38,9 +40,9 @@
       masterGain = ctx.createGain();
       masterGain.gain.value = muted ? 0 : 0.72;
       musicBus = ctx.createGain();
-      musicBus.gain.value = 0.24;
+      musicBus.gain.value = 0.24 * musicVol;
       sfxBus = ctx.createGain();
-      sfxBus.gain.value = 0.78;
+      sfxBus.gain.value = 0.78 * sfxVol;
 
       musicBus.connect(limiter);
       sfxBus.connect(limiter);
@@ -67,12 +69,22 @@
 
   function isMuted() { return muted; }
 
+  function setVolumes(music, sfx) {
+    if (Number.isFinite(music)) musicVol = Math.max(0, Math.min(1, music));
+    if (Number.isFinite(sfx)) sfxVol = Math.max(0, Math.min(1, sfx));
+    if (ctx && musicBus) musicBus.gain.setTargetAtTime(0.24 * musicVol, ctx.currentTime, 0.03);
+    if (ctx && sfxBus) sfxBus.gain.setTargetAtTime(0.78 * sfxVol, ctx.currentTime, 0.03);
+    return { musicVol, sfxVol };
+  }
+
+  function getVolumes() { return { musicVol, sfxVol }; }
+
   function duckMusic(amount = 0.45, hold = 0.24) {
     if (!ctx || !musicBus || muted) return;
     const now = ctx.currentTime;
     musicBus.gain.cancelScheduledValues(now);
-    musicBus.gain.setTargetAtTime(0.24 * (1 - amount), now, 0.015);
-    musicBus.gain.setTargetAtTime(0.24, now + hold, 0.14);
+    musicBus.gain.setTargetAtTime(0.24 * musicVol * (1 - amount), now, 0.015);
+    musicBus.gain.setTargetAtTime(0.24 * musicVol, now + hold, 0.14);
   }
 
   function nextVariation() {
@@ -247,7 +259,7 @@
     }
   }
 
-  const audio = { unlock, setMuted, isMuted, duckMusic, playSfx, updateBgm };
+  const audio = { unlock, setMuted, isMuted, setVolumes, getVolumes, duckMusic, playSfx, updateBgm };
   ED.audio = audio;
   if (typeof module !== 'undefined' && module.exports) module.exports = audio;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

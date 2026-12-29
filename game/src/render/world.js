@@ -38,7 +38,7 @@
   function renderWorld(ctx, G) {
     const time = G.time || 0;
     const th = hall.themeFor(G.depth);
-    const shake = (G.trauma || 0) * (G.trauma || 0) * 14;
+    const shake = (cfg.settings && cfg.settings.shake === false) ? 0 : (G.trauma || 0) * (G.trauma || 0) * 14;
     const ox = shake ? (Math.sin(time * 73) * shake) : 0;
     const oy = shake ? (Math.cos(time * 89) * shake) : 0;
     const visW = VIEW_W / WORLD_ZOOM;

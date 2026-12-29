@@ -1115,7 +1115,7 @@
     const renderedModular = drawModularHeroRig(ctx, p, time, {
       faceLeft,
       moving,
-      flash: p.hitFlash > 0,
+      flash: p.hitFlash > 0 && !(ED.config && ED.config.settings && ED.config.settings.hitFlash === false),
       aim: p.aim || 0,
       kin,
       heavyWindup,
@@ -1126,7 +1126,7 @@
     if (!renderedModular) {
       const walkBob = moving ? Math.sin(time * (wounded ? 8 : 13)) * 2.2 : Math.sin(time * 3) * 0.9;
       ctx.translate(0, walkBob);
-      drawHeroBody(ctx, p, time, { faceLeft, flash: p.hitFlash > 0, wounded, exhausted, rankTier, moving });
+      drawHeroBody(ctx, p, time, { faceLeft, flash: p.hitFlash > 0 && !(ED.config && ED.config.settings && ED.config.settings.hitFlash === false), wounded, exhausted, rankTier, moving });
       ctx.save();
       ctx.rotate(p.aim || 0);
       drawWeapon(ctx, p.weapon, kin.swingOff, heavyWindup, time);
@@ -1215,7 +1215,7 @@
 
     drawTelegraph(ctx, m, time);
 
-    const flash = m.hitFlash > 0;
+    const flash = m.hitFlash > 0 && !(ED.config && ED.config.settings && ED.config.settings.hitFlash === false);
     const fill = flash ? '#ffffff' : m.color;
     const dark = flash ? '#e2e8f0' : m.dark;
     const mSpeed = Math.hypot(m.vx || 0, m.vy || 0);

@@ -510,10 +510,51 @@
     return roomCenter(room || dungeon.rooms[0]);
   }
 
+  // BFS over walkable tiles. Returns { path: [{x,y}...] from start (exclusive)
+  // to target (inclusive), distance } or null when unreachable. Used by the
+  // objective marker so guidance routes through doors/corridors, not walls.
+  function findPath(dungeon, sx, sy, tx, ty) {
+    if (!dungeon || !dungeon.grid) return null;
+    sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
+    if (sx === tx && sy === ty) return { path: [], distance: 0 };
+    const prev = new Int32Array(GRID_W * GRID_H).fill(-2);
+    const startIdx = sy * GRID_W + sx;
+    const targetIdx = ty * GRID_W + tx;
+    prev[startIdx] = -1;
+    const queue = [startIdx];
+    let head = 0;
+    const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur === targetIdx) break;
+      const cx = cur % GRID_W, cy = (cur / GRID_W) | 0;
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
+        const ni = ny * GRID_W + nx;
+        if (prev[ni] !== -2) continue;
+        // Target tile is always enterable (boss/stairs may sit on a prop tile);
+        // every other step must be floor.
+        if (ni !== targetIdx && dungeon.grid[ny][nx] !== FLOOR) continue;
+        prev[ni] = cur;
+        queue.push(ni);
+      }
+    }
+    if (prev[targetIdx] === -2) return null;
+    const path = [];
+    let cur = targetIdx;
+    while (cur !== -1 && cur !== startIdx) {
+      path.push({ x: cur % GRID_W, y: (cur / GRID_W) | 0 });
+      cur = prev[cur];
+    }
+    path.reverse();
+    return { path, distance: path.length };
+  }
+
   const dungeonMod = {
     WALL, FLOOR, generateFloor, roomCenter, roomManhattan, tileToWorld,
     isWall, circleHitsWall, findSafeFloorPos, isFloorConnected,
-    moveActor, separateActors, lineOfSight, randomFloorTile,
+    moveActor, separateActors, lineOfSight, randomFloorTile, findPath,
   };
   ED.dungeon = dungeonMod;
   if (typeof module !== 'undefined' && module.exports) module.exports = dungeonMod;

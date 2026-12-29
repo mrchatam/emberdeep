@@ -915,6 +915,29 @@
     propSpacing:     126,
   };
 
+  // Accessibility settings, persisted per-browser. Defaults preserve the
+  // original presentation; pause menu toggles write through saveSettings().
+  const SETTINGS_KEY = 'emberdeep-settings-v1';
+  const settings = { shake: true, hitFlash: true, musicVol: 1, sfxVol: 1 };
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (typeof saved.shake === 'boolean') settings.shake = saved.shake;
+        if (typeof saved.hitFlash === 'boolean') settings.hitFlash = saved.hitFlash;
+        if (Number.isFinite(saved.musicVol)) settings.musicVol = Math.max(0, Math.min(1, saved.musicVol));
+        if (Number.isFinite(saved.sfxVol)) settings.sfxVol = Math.max(0, Math.min(1, saved.sfxVol));
+      }
+    }
+  } catch { /* storage unavailable (file://, privacy mode) — defaults stand */ }
+  function saveSettings() {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch { /* non-fatal */ }
+    return settings;
+  }
+
   const config = {
     VIEW_W, VIEW_H, TILE, GRID_W, GRID_H, FINAL_FLOOR, CAMPAIGN_COUNTS,
     STAT_CAP, MAX_POWER_SLOTS, MAX_POWER_RANK, MAX_PET_TIER, MAX_COMPANIONS, STARTING_ALLOC_POINTS,
@@ -922,7 +945,7 @@
     ARMOR_K, armorReduction, FACTION_AFFINITY, DIFFICULTIES, THEMES, biomeTierForDepth, themeForDepth,
     RACES, CLASSES, PREMADE_HEROES, PET_KINDS, COMPANION_KINDS, resolveAlliesForBuild,
     MONSTERS, FLOOR_BOSSES, WEAPON_TYPES, RARITIES, WEAPONS, ARMORS, ITEMS,
-    OBJECTIVES, DENSITY,
+    OBJECTIVES, DENSITY, settings, saveSettings,
   };
 
   ED.config = config;

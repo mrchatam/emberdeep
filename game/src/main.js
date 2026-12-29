@@ -214,7 +214,7 @@
       statPoints: 0,
       stats: mergedStats,
       powers: {},
-      items: { potion: 1, scroll: 0, bomb: 0, elixir: 0 },
+      items: { potion: 2, scroll: 0, bomb: 0, elixir: 0 },
       weapon: (csOverride && csOverride.starterWeapon) ? { ...csOverride.starterWeapon } : { ...cls.weapon },
       armor: ARMORS[0],
       statuses: {},
@@ -243,7 +243,7 @@
       p.stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0, ...(sp.stats || {}) };
       for (const k of Object.keys(p.stats)) p.stats[k] = Math.min(STAT_CAP || 10, p.stats[k] || 0);
       p.powers = { ...(sp.powers || {}) };
-      p.items = { potion: 1, scroll: 0, bomb: 0, elixir: 0, ...(sp.items || {}) };
+      p.items = { potion: 2, scroll: 0, bomb: 0, elixir: 0, ...(sp.items || {}) };
       if (sp.weapon) p.weapon = sp.weapon;
       if (sp.armor) p.armor = sp.armor;
     }
@@ -577,18 +577,34 @@
 
   function useConsumable(key) {
     const p = G.player;
-    if (!p.items[key] || p.items[key] <= 0) return false;
+    if (!p.items[key] || p.items[key] <= 0) {
+      // Empty slot: visible feedback instead of silent nothing.
+      G.slotFlash = { key, at: G.time || 0 };
+      const names = { potion: 'Ember Tonic', scroll: 'Storm Scroll', bomb: 'Ember Bomb', elixir: 'Elixir' };
+      combat.emitFloater(G, p.x, p.y - 24, `No ${names[key] || key} left!`, '#f43f5e', true);
+      combat.addLog(G, `No ${names[key] || key} left — buy supplies from Mara's shop.`, '#f43f5e');
+      audio.playSfx('swing');
+      return false;
+    }
+    if (key === 'potion' && p.hp >= p.maxHp) {
+      G.slotFlash = { key, at: G.time || 0 };
+      combat.emitFloater(G, p.x, p.y - 24, 'HP already full', '#94a3b8', true);
+      return false;
+    }
     p.items[key]--;
     if (key === 'potion') {
       const bonus = prog.powerRank(p, 'alchemist_bag') * 20;
       const healMult = chem.healMultiplier ? chem.healMultiplier(p) : 1;
       const heal = Math.max(12, Math.round((45 + bonus) * healMult));
+      const before = p.hp;
       p.hp = Math.min(p.maxHp, p.hp + heal);
+      const healed = Math.round(p.hp - before);
       chem.clearDebuffs(p);
       if (bonus > 0) chem.applyStatus(p, 'might', 6);
       audio.playSfx('pickup');
       combat.emitRing(G, p.x, p.y, 56, '#4ade80', 0.34);
-      combat.emitFloater(G, p.x, p.y - 20, `+${heal} HP`, '#4ade80', true);
+      combat.emitFloater(G, p.x, p.y - 20, `+${healed} HP`, '#4ade80', true);
+      combat.addLog(G, `Ember Tonic: +${healed} HP (${p.items.potion} left).`, '#4ade80');
     } else if (key === 'scroll') {
       audio.playSfx('reaction');
       combat.addTrauma(G, 0.32);
@@ -1575,6 +1591,17 @@
       G.checkResult = null;
       G.mode = 'playing';
       syncState('playing');
+    } else if (action === 'set_shake' || action === 'set_flash' || action === 'vol_music' || action === 'vol_sfx') {
+      const st = cfg.settings;
+      if (st) {
+        if (action === 'set_shake') st.shake = !!payload;
+        else if (action === 'set_flash') st.hitFlash = !!payload;
+        else if (action === 'vol_music') st.musicVol = Math.max(0, Math.min(1, Math.round((st.musicVol + payload) * 10) / 10));
+        else if (action === 'vol_sfx') st.sfxVol = Math.max(0, Math.min(1, Math.round((st.sfxVol + payload) * 10) / 10));
+        if (cfg.saveSettings) cfg.saveSettings();
+        if (audio.setVolumes) audio.setVolumes(st.musicVol, st.sfxVol);
+        audio.playSfx('pickup');
+      }
     } else if (action === 'toggle_mute') {
       audio.setMuted(!audio.isMuted());
     } else if (action === 'toggle_pause') {
@@ -1729,7 +1756,10 @@
     else if (k === 'f') equipNearestGear();
     else if (k === 'tab') { G.mode = 'pack'; tut.notify(G, 'pack'); }
     else if (k === 'p') { G.pendingStats = {}; G.mode = 'stats'; }
-    else if (k === 'h') tut.skip(G);
+    else if (k === 'h') {
+      if (G.tutorial && G.tutorial.active) tut.skip(G);
+      else { G.mode = 'paused'; syncState('paused'); }
+    }
     else if (k === 'escape') { G.mode = 'paused'; syncState('paused'); }
     else if (k === '1') useConsumable('potion');
     else if (k === '2') useConsumable('scroll');
@@ -1785,6 +1815,7 @@
   }
 
   function boot() {
+    if (cfg.settings && audio.setVolumes) audio.setVolumes(cfg.settings.musicVol, cfg.settings.sfxVol);
     canvas = document.getElementById('game');
     if (!canvas) return;
     ctx = canvas.getContext('2d');

@@ -265,7 +265,15 @@
     ctx.fillText(
       'WASD Move  ·  LMB Fast Combo  ·  RMB Heavy Break  ·  Q/R Class Skills  ·  Shift Dash  ·  C Roll  ·  X Sneak  ·  E Check  ·  Tab Pack',
       VIEW_W / 2,
-      VIEW_H - 22
+      VIEW_H - 40
+    );
+    // Honest provenance disclosure (matches README wording)
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.font = '600 11.5px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      'Emberdeep — a fully AI-generated game project by Ali Mahmoudnia · built by AI coding agents under human direction',
+      VIEW_W / 2,
+      VIEW_H - 18
     );
     ctx.restore();
 
@@ -1623,10 +1631,10 @@
   function renderSimpleModal(ctx, G, mouse) {
     const hitboxes = [];
     drawBackdrop(ctx, 0.74);
-    const w = 440, h = 300;
-    const x = (VIEW_W - w) / 2, y = (VIEW_H - h) / 2;
     const isWin = G.mode === 'victory';
     const isPause = G.mode === 'paused';
+    const w = isPause ? 620 : 440, h = isPause ? 592 : 300;
+    const x = (VIEW_W - w) / 2, y = (VIEW_H - h) / 2;
 
     roundRect(ctx, x, y, w, h, 14);
     cel(ctx, '#161129', isWin ? '#ffd166' : isPause ? '#b79cff' : '#f43f5e', 2.2);
@@ -1634,11 +1642,11 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = isWin ? '#ffd166' : isPause ? '#f8fafc' : '#f43f5e';
     ctx.font = '900 28px Georgia, serif';
-    ctx.fillText(isWin ? 'THE LANTERN ENDURES' : isPause ? 'PAUSED' : 'EXTINGUISHED', VIEW_W / 2, y + 54);
+    ctx.fillText(isWin ? 'THE LANTERN ENDURES' : isPause ? 'PAUSED' : 'EXTINGUISHED', VIEW_W / 2, y + 46);
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText(`Floor ${G.depth} · Level ${G.player.level} · ${G.kills} Slain · ${G.player.gold}g`, VIEW_W / 2, y + 102);
+    ctx.fillText(`Floor ${G.depth} · Level ${G.player.level} · ${G.kills} Slain · ${G.player.gold}g`, VIEW_W / 2, y + (isPause ? 74 : 102));
     if (!isWin && !isPause) {
       ctx.fillStyle = '#94a3b8';
       ctx.font = '500 11.5px system-ui, sans-serif';
@@ -1649,10 +1657,77 @@
     }
 
     if (isPause) {
-      drawButton(ctx, hitboxes, { x: VIEW_W / 2 - 115, y: y + 136, w: 230, h: 42 }, 'RESUME [Esc]', {
+      const st = (cfg.settings) || { shake: true, hitFlash: true, musicVol: 1, sfxVol: 1 };
+      const lx = x + 36, rx = x + w - 36;
+      let ry = y + 100;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.fillText('ACCESSIBILITY & AUDIO', lx, ry);
+      ry += 14;
+      const row = (label, valueLabel, action, payload) => {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '600 13px system-ui, sans-serif';
+        ctx.fillText(label, lx, ry + 17);
+        drawButton(ctx, hitboxes, { x: rx - 132, y: ry, w: 132, h: 30 }, valueLabel, {
+          action, payload, mouse, font: '800 12px system-ui, sans-serif',
+        });
+        ry += 40;
+      };
+      row('Screen shake', st.shake ? 'ON' : 'OFF', 'set_shake', !st.shake);
+      row('Hit flash', st.hitFlash ? 'ON' : 'OFF', 'set_flash', !st.hitFlash);
+      const volRow = (label, vol, action) => {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '600 13px system-ui, sans-serif';
+        ctx.fillText(label, lx, ry + 17);
+        drawButton(ctx, hitboxes, { x: rx - 132, y: ry, w: 36, h: 30 }, '−', {
+          action, payload: -0.1, mouse, font: '900 15px system-ui, sans-serif',
+        });
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 13px system-ui, sans-serif';
+        ctx.fillText(`${Math.round(vol * 100)}%`, rx - 66, ry + 17);
+        drawButton(ctx, hitboxes, { x: rx - 36, y: ry, w: 36, h: 30 }, '+', {
+          action, payload: 0.1, mouse, font: '900 15px system-ui, sans-serif',
+        });
+        ry += 40;
+      };
+      volRow('Music volume', st.musicVol, 'vol_music');
+      volRow('SFX volume', st.sfxVol, 'vol_sfx');
+
+      ry += 6;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.fillText('CONTROLS', lx, ry);
+      ry += 8;
+      const controls = [
+        ['WASD', 'Move'], ['Mouse', 'Aim'],
+        ['LMB / Space', 'Fast combo'], ['RMB', 'Heavy break'],
+        ['Q / R', 'Class skills'], ['Shift / C', 'Dash / dodge roll'],
+        ['X (hold)', 'Sneak'], ['E', 'Interact / skill check'],
+        ['F', 'Equip gear'], ['1–4', 'Consumables (1 = potion)'],
+        ['Tab', 'Pack'], ['P', 'Stat points'],
+        ['H', 'Skip guide / help'], ['M', 'Mute'], ['Esc', 'Pause'],
+      ];
+      ctx.font = '600 12px system-ui, sans-serif';
+      controls.forEach(([key, what], i) => {
+        const colX = lx + (i % 2) * ((w - 72) / 2);
+        const lineY = ry + 18 + Math.floor(i / 2) * 21;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#5eead4';
+        ctx.fillText(key, colX, lineY);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(what, colX + 92, lineY);
+      });
+      ry += 18 + Math.ceil(controls.length / 2) * 21 + 14;
+
+      drawButton(ctx, hitboxes, { x: VIEW_W / 2 - 230, y: ry, w: 220, h: 42 }, 'RESUME [Esc]', {
         primary: true, action: 'resume', mouse,
       });
-      drawButton(ctx, hitboxes, { x: VIEW_W / 2 - 115, y: y + 190, w: 230, h: 38 }, 'RETURN TO TITLE', {
+      drawButton(ctx, hitboxes, { x: VIEW_W / 2 + 10, y: ry, w: 220, h: 42 }, 'RETURN TO TITLE', {
         action: 'to_title', mouse,
       });
     } else {

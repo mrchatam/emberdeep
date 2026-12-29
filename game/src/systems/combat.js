@@ -950,8 +950,10 @@
       sfx('power');
       emitRing(G, p.x, p.y, 92, '#ffd166', 0.48);
       emitFloater(G, p.x, p.y - 26, `LEVEL ${p.level}!`, '#ffd166', true);
-      addLog(G, `Reached Level ${p.level}! Choose an Awakening Power.`, '#ffd166');
       G.powerChoices = prog.rollChoices(G.rng.loot, p, 3);
+      addLog(G, G.powerChoices.length
+        ? `Reached Level ${p.level}! Choose an Awakening Power.`
+        : `Reached Level ${p.level}! +2 stat points [P].`, '#ffd166');
       if (G.powerChoices.length && G.mode === 'playing') {
         G.mode = 'power';
       }

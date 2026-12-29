@@ -490,12 +490,36 @@
         : (() => { const kb = G.monsters.find((m) => m.hp > 0 && (m.keyBearer || m.boss));
                    return kb ? { x: kb.x, y: kb.y } : null; })();
       if (target) {
-        const dx = target.x - p.x, dy = target.y - p.y;
-        const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
-        if (distTiles > 3) {
+        // Path-aware guidance: BFS over walkable tiles so the arrow routes
+        // through doors/corridors instead of pointing through walls, and
+        // the distance is path length, not straight-line. Cached per
+        // player/target tile pair; recomputed at most ~2x/sec while moving.
+        const ptx2 = Math.floor(p.x / TILE), pty2 = Math.floor(p.y / TILE);
+        const ttx = Math.floor(target.x / TILE), tty = Math.floor(target.y / TILE);
+        const cacheKey = `${ptx2},${pty2}->${ttx},${tty}`;
+        if (!G._objPath || G._objPath.key !== cacheKey) {
+          const found = (dng && dng.findPath) ? dng.findPath(G.dungeon, ptx2, pty2, ttx, tty) : null;
+          G._objPath = { key: cacheKey, found };
+        }
+        const found = G._objPath.found;
+        if (found && found.distance > 3) {
+          // Aim at a lookahead waypoint a few tiles along the path so the
+          // arrow is stable in open rooms but turns at doorways.
+          const wp = found.path[Math.min(3, found.path.length - 1)];
+          const dx = (wp.x + 0.5) * TILE - p.x, dy = (wp.y + 0.5) * TILE - p.y;
           const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
           const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
-          objText = `${obj}  ${arrow} ${distTiles}t`;
+          objText = `${obj}  ${arrow} ${found.distance}t`;
+        } else if (!found) {
+          // No walkable path (should not happen on generated floors):
+          // fall back to straight-line hint rather than showing nothing.
+          const dx = target.x - p.x, dy = target.y - p.y;
+          const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
+          if (distTiles > 3) {
+            const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+            const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
+            objText = `${obj}  ${arrow} ${distTiles}t`;
+          }
         }
       }
       ctx.fillText(objText, VIEW_W / 2, 42);
@@ -769,6 +793,16 @@
       ctx.font = '800 10px system-ui, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(`x${count}`, curX + slotW - 4, barY + 37);
+      // Empty-slot press feedback: red flash border + shake offset
+      if (G.slotFlash && G.slotFlash.key === k && (G.time || 0) - G.slotFlash.at < 0.45) {
+        const age = (G.time || 0) - G.slotFlash.at;
+        ctx.save();
+        ctx.strokeStyle = `rgba(244, 63, 94, ${Math.max(0, 1 - age / 0.45)})`;
+        ctx.lineWidth = 2.4;
+        roundRect(ctx, curX + Math.sin(age * 60) * 2, barY, slotW, 44, 8);
+        ctx.stroke();
+        ctx.restore();
+      }
       curX += slotW + gap;
     });
 
