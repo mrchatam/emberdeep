@@ -41,18 +41,60 @@
   }
 
   let floaterSlot = 0;
+  // Hero-anchored floaters (level-up, skill names, heals, damage taken)
+  // stack in fixed vertical lanes above the hero instead of sharing one
+  // band — simultaneous LEVEL UP + skill name + heal used to render as
+  // unreadable overlapping text. Max 4 lanes; when full, a higher-priority
+  // floater evicts the lowest-priority one, otherwise the new one is
+  // dropped. Priority: level-up > damage taken > heal > skill/misc.
+  // (Barks render in the HUD pill above the top lane.) Damage numbers on
+  // monsters keep their wide spread around the target.
+  const HERO_LANES = 4;
+  const LANE_H = 25;
+  function floaterPriority(text, big) {
+    if (/^LEVEL \d/.test(text)) return 4;
+    if (/^-\d+$/.test(text)) return 3;
+    if (/^\+\d+/.test(text)) return 2;
+    return big ? 1 : 0;
+  }
   function emitFloater(G, x, y, text, color = '#fff', big = false) {
     if (!G || !G.fx) return;
+    text = String(text);
+    const p = G.player;
+    const heroAnchored = !!(p && Math.abs(x - p.x) <= 44 && Math.abs(y - p.y) <= 44);
+    if (heroAnchored) {
+      const prio = floaterPriority(text, big);
+      const active = [];
+      G.fx.floaters.forEachActive((f) => { if (f.hero) active.push(f); });
+      if (active.length >= HERO_LANES) {
+        let worst = null;
+        for (const f of active) if (!worst || f.prio < worst.prio) worst = f;
+        if (!worst || prio <= worst.prio) return; // lanes full of more important text
+        G.fx.floaters.release(worst);
+        active.splice(active.indexOf(worst), 1);
+      }
+      const f = G.fx.floaters.acquire();
+      f.hero = true; f.lane = active.length; f.prio = prio;
+      f.x = p.x;
+      // Stack above the highest current hero floater (they all rise at the
+      // same speed, so lane separation is preserved for their lifetimes).
+      f.y = active.length
+        ? Math.min(...active.map((a) => a.y)) - LANE_H
+        : p.y - 58;
+      f.text = text; f.color = color; f.big = big;
+      f.life = big ? 1.15 : 0.85;
+      f.maxLife = f.life;
+      return;
+    }
     const f = G.fx.floaters.acquire();
-    // Lane separation: big announcements (skill names) ride a high lane,
-    // damage numbers a lower, wider lane — they no longer overlap.
-    const isNumber = /^-?[\d]/.test(String(text)) || /^(CRIT|BACKSTAB)/.test(String(text));
+    f.hero = false; f.lane = -1; f.prio = 0;
+    const isNumber = /^-?[\d]/.test(text) || /^(CRIT|BACKSTAB)/.test(text);
     const spread = isNumber ? [-38, 38, -20, 20, 0][floaterSlot % 5] : [-10, 10, 0][floaterSlot % 3];
     const lift = isNumber ? (floaterSlot % 3) * 13 : 46 + (floaterSlot % 2) * 18;
     floaterSlot++;
     f.x = x + spread;
     f.y = y - 22 - lift;
-    f.text = String(text);
+    f.text = text;
     f.color = color;
     f.big = big;
     f.life = big ? 1.05 : 0.78;
@@ -977,7 +1019,7 @@
   // ---- Mortal Companion Damage, 20s Bleed-Out & Permadeath ----
   function damageCompanion(G, rawDmg, srcX, srcY, statusId = null) {
     const comp = G && G.companion;
-    if (!comp || !comp.active || !comp.alive || comp.downed || comp.invuln > 0) return false;
+    if (!comp || !comp.active || !comp.alive || comp.downed || comp.invuln > 0 || G.mode !== 'playing') return false;
     const arm = (comp.armor || 4) + (chem.hasStatus(comp, 'shield') ? 6 : 0);
     const diff = difficultyProfile(G);
     const vuln = chem.incomingDamageMultiplier ? chem.incomingDamageMultiplier(comp) : 1;

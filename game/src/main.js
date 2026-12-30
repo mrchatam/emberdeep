@@ -29,6 +29,7 @@
   const { tileToWorld, moveActor, separateActors } = dng;
 
   const SAVE_KEY = 'emberdeep_checkpoint_v7';
+  const CREATION_KEY = 'emberdeep_creation_v1';
   let canvas = null;
   let ctx = null;
   let G = null;
@@ -71,6 +72,65 @@
       appearance: { ...(preset.appearance || {}) },
       starterWeapon: preset.starterWeapon ? { ...preset.starterWeapon } : null,
     };
+  }
+
+  // Last-used creation choices: preselected next visit so the wizard is
+  // click-through (or one "Begin descent") instead of re-picking everything.
+  function loadCreationChoices() {
+    try {
+      const raw = localStorage.getItem(CREATION_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || !RACES[d.raceId] || !CLASSES[d.classId]) return null;
+      const cs = makeCharSelectFromPreset(d.presetId || 'kaelen');
+      cs.raceId = d.raceId;
+      cs.classId = d.classId;
+      if (d.name) cs.name = d.name;
+      if (d.title) cs.title = d.title;
+      const cls = CLASSES[d.classId];
+      const skillOk = (slot, id) => {
+        const pool = (cls.skillOptions && cls.skillOptions[slot]) || [cls.skills[slot]];
+        return pool.some((sk) => sk && sk.id === id);
+      };
+      if (d.selectedSkills && skillOk('q', d.selectedSkills.q)) cs.selectedSkills.q = d.selectedSkills.q;
+      else cs.selectedSkills.q = cls.skills.q.id;
+      if (d.selectedSkills && skillOk('r', d.selectedSkills.r)) cs.selectedSkills.r = d.selectedSkills.r;
+      else cs.selectedSkills.r = cls.skills.r.id;
+      if (d.bonusStats) {
+        const bonus = { STR: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0 };
+        let spent = 0;
+        for (const k of Object.keys(bonus)) {
+          bonus[k] = Math.max(0, Math.min(STARTING_ALLOC_POINTS || 4, Math.round(d.bonusStats[k] || 0)));
+          spent += bonus[k];
+        }
+        if (spent <= (STARTING_ALLOC_POINTS || 4)) {
+          cs.bonusStats = bonus;
+          cs.bonusPointsLeft = (STARTING_ALLOC_POINTS || 4) - spent;
+        }
+      }
+      if (d.appearance) cs.appearance = { ...cs.appearance, ...d.appearance };
+      cs.starterWeapon = d.starterWeapon || cs.starterWeapon;
+      cs.step = 0;
+      return {
+        cs,
+        mode: ['explore', 'bossrush', 'endless', 'daily'].includes(d.mode) ? d.mode : 'explore',
+        difficulty: DIFFICULTIES[d.difficulty] ? d.difficulty : 'keeper',
+      };
+    } catch { return null; }
+  }
+
+  function saveCreationChoices() {
+    if (!G || !G.charSelect) return;
+    try {
+      const cs = G.charSelect;
+      localStorage.setItem(CREATION_KEY, JSON.stringify({
+        presetId: cs.presetId, name: cs.name, title: cs.title,
+        raceId: cs.raceId, classId: cs.classId,
+        selectedSkills: cs.selectedSkills, bonusStats: cs.bonusStats,
+        appearance: cs.appearance, starterWeapon: cs.starterWeapon,
+        mode: G.selectedMode || 'explore', difficulty: G.difficulty || 'keeper',
+      }));
+    } catch { /* storage unavailable: creation still works with defaults */ }
   }
 
   function getCharSelectPreviewPlayer(cs) {
@@ -388,13 +448,15 @@
   }
 
   function createGameShell(seed, mode = 'explore') {
-    const cs = makeCharSelectFromPreset('kaelen');
+    const last = loadCreationChoices();
+    const cs = last ? last.cs : makeCharSelectFromPreset('kaelen');
     const allies = resolveAlliesForBuild(cs.raceId, cs.classId);
     return {
       mode: 'title',
       runMode: mode,
       selectedMode: mode,
-      difficulty: 'keeper',
+      lastMode: last ? last.mode : null,
+      difficulty: last ? last.difficulty : 'keeper',
       selectedRace: cs.raceId,
       selectedClass: cs.classId,
       selectedPet: allies.petKind,
@@ -481,17 +543,22 @@
   }
 
   function initTitleBackdrop(seed = 2026) {
-    const prevCs = (G && G.charSelect) || makeCharSelectFromPreset('kaelen');
+    const firstBoot = !G;
+    const prevCs = (G && G.charSelect) || null;
     const prevDiff = (G && G.difficulty) || 'keeper';
     const prevMode = (G && G.selectedMode) || 'explore';
     const prevAssist = !!(G && G.assistMode);
     G = createGameShell(seed, prevMode);
-    G.charSelect = prevCs;
-    G.selectedRace = prevCs.raceId;
-    G.selectedClass = prevCs.classId;
-    G.difficulty = prevDiff;
+    if (firstBoot && G.lastMode) G.selectedMode = G.lastMode;
+    if (prevCs) G.charSelect = prevCs;
+    else { G.selectedRace = G.charSelect.raceId; G.selectedClass = G.charSelect.classId; }
+    if (prevCs) {
+      G.selectedRace = prevCs.raceId;
+      G.selectedClass = prevCs.classId;
+      G.difficulty = prevDiff;
+    }
     G.assistMode = prevAssist;
-    G.player = createPlayer(0, 0, null, false, prevCs.classId, prevCs.raceId, prevCs);
+    G.player = createPlayer(0, 0, null, false, G.charSelect.classId, G.charSelect.raceId, G.charSelect);
     G.tutorial = tut.createState(false);
     buildFloor(1);
     G.mode = 'title';
@@ -1462,12 +1529,29 @@
     return '';
   }
 
+  // Dialogue safety: the sim already halts in every modal mode
+  // (check/shop/power/stats/pack/paused), so nothing can damage the hero
+  // while a modal is open. On close, grant 1s of invulnerability so an
+  // enemy mid-swing beside the hero cannot land a free hit before the
+  // player can react. A 4s re-grant cooldown stops pause/pack spam from
+  // farming invulnerability.
+  function resumePlaying() {
+    const wasModal = G.mode !== 'playing';
+    G.mode = 'playing';
+    syncState('playing');
+    if (wasModal && G.player && G.time - (G._modalGraceAt || -Infinity) >= 4) {
+      G._modalGraceAt = G.time;
+      G.player.invuln = Math.max(G.player.invuln || 0, 1.0);
+    }
+  }
+
   // ---- Input Handlers ----
-  function handleUiAction(action, payload) {
+  function handleUiActionInner(action, payload) {
     audio.unlock();
     if (action === 'open_charselect') {
       G.titleOptionsOpen = false;
       if (!G.charSelect) G.charSelect = makeCharSelectFromPreset('kaelen');
+      G.charSelect.step = 0;
       G.mode = 'charselect';
       syncState('charselect');
     } else if (action === 'select_preset') {
@@ -1607,13 +1691,11 @@
       initTitleBackdrop();
     } else if (action === 'resume' || action === 'close_modal') {
       G.pendingStats = {};
-      G.mode = 'playing';
-      syncState('playing');
+      resumePlaying();
     } else if (action === 'close_check') {
       G.activeObstacle = null;
       G.checkResult = null;
-      G.mode = 'playing';
-      syncState('playing');
+      resumePlaying();
     } else if (action === 'set_shake' || action === 'set_flash' || action === 'vol_music' || action === 'vol_sfx') {
       const st = cfg.settings;
       if (st) {
@@ -1628,8 +1710,8 @@
     } else if (action === 'toggle_mute') {
       audio.setMuted(!audio.isMuted());
     } else if (action === 'toggle_pause') {
-      G.mode = G.mode === 'paused' ? 'playing' : 'paused';
-      syncState(G.mode);
+      if (G.mode === 'paused') resumePlaying();
+      else { G.mode = 'paused'; syncState(G.mode); }
     } else if (action === 'open_stats') {
       G.pendingStats = {};
       G.mode = 'stats';
@@ -1637,8 +1719,7 @@
       prog.applyPower(G.player, payload);
       audio.playSfx('power');
       tut.notify(G, 'power');
-      G.mode = 'playing';
-      syncState('playing');
+      resumePlaying();
     } else if (action === 'stat_inc') {
       if (G.player.statPoints > 0 && prog.canIncrementStat(G.player, payload)) {
         G.player.statPoints--;
@@ -1695,6 +1776,17 @@
       combat.addLog(G, `Purchased ${entry.label}!`, '#ffd166');
     } else if (action === 'use_item') {
       useConsumable(payload);
+    }
+  }
+
+  function handleUiAction(action, payload) {
+    handleUiActionInner(action, payload);
+    // Persist creation choices as they change (not Quick Descend, which
+    // deliberately bypasses the wizard and must not overwrite them).
+    if (action.startsWith('cs_') || action === 'select_preset'
+      || action === 'launch_descent'
+      || ((action === 'select_mode' || action === 'select_difficulty') && G.mode === 'charselect')) {
+      saveCreationChoices();
     }
   }
 

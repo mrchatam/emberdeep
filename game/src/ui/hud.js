@@ -753,7 +753,12 @@
         const tw = ctx.measureText(bark.text).width;
         const bw3 = tw + 26, bh3 = 26;
         const bx3 = Math.max(8, Math.min(VIEW_W - bw3 - 8, sp.x - bw3 / 2));
-        const by3 = Math.max(70, sp.y - 118);
+        // Sit above the hero floater lanes (top lane ~173px up on screen)
+        // so bark text never covers LEVEL/skill/heal floaters.
+        let heroLanes = 0;
+        if (G.fx && G.fx.floaters) G.fx.floaters.forEachActive((f) => { if (f.hero) heroLanes = Math.max(heroLanes, f.lane + 1); });
+        let by3 = Math.max(70, sp.y - 104 - heroLanes * 34);
+        if (G.banner) by3 = Math.max(by3, 152); // never cover the boss banner text
         roundRect(ctx, bx3, by3, bw3, bh3, 13);
         ctx.fillStyle = 'rgba(13, 10, 24, 0.82)';
         ctx.fill();

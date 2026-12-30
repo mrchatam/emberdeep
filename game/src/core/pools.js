@@ -59,7 +59,7 @@
         active: false, x: 0, y: 0, r: 0, maxR: 80, life: 0, maxLife: 0.4, color: '#fff',
       })),
       floaters: createPool(24, () => ({
-        active: false, x: 0, y: 0, text: '', color: '#fff', big: false, life: 0, maxLife: 0.9,
+        active: false, x: 0, y: 0, text: '', color: '#fff', big: false, life: 0, maxLife: 0.9, hero: false, lane: -1, prio: 0,
       })),
       // Separate sword-arc trails and dodge-roll afterimages (fixes v4 NaN ghost bug!)
       slashTrails: createPool(14, () => ({

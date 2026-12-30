@@ -466,12 +466,20 @@
       );
       ctx.restore();
 
-      // Quick-launch shortcut for players who want to jump straight in without customizing
-      drawButton(ctx, hitboxes, { x: infoX, y: 424, w: 236, h: 38 }, `Quick Descend as ${(cs.name || 'Keeper').split(' ')[0]}`, {
-        action: 'launch_descent', mouse, r: 7,
-        accent: 'rgba(255, 209, 102, 0.55)',
-        font: '700 12.5px system-ui, sans-serif',
+      // Fast-forward: every step has preselected defaults (last-used choices
+      // when available), so one click here starts the run — customizing the
+      // remaining steps is optional, never forced.
+      drawButton(ctx, hitboxes, { x: infoX, y: 418, w: 264, h: 44 }, `Begin descent as ${(cs.name || 'Keeper').split(' ')[0]}  →`, {
+        action: 'launch_descent', mouse, r: 7, primary: true,
+        font: '800 13.5px system-ui, sans-serif',
       });
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 11.5px system-ui, sans-serif';
+      ctx.fillText('Defaults preselected — or step through to customize lineage, skills, attributes, mode.', infoX + 2, 476, infoW);
+      ctx.restore();
 
       // Bottom Horizontal 6-Keeper Dock
       const dockY = 496;
@@ -1176,6 +1184,13 @@
       'Next: Mode & Difficulty  →',
       'DESCEND INTO EMBERDEEP  [Enter]',
     ];
+    if (step > 0 && step < 4) {
+      drawButton(ctx, hitboxes, { x: 248, y: 656, w: 176, h: 44 }, 'Begin descent  →', {
+        action: 'launch_descent', mouse, r: 7,
+        accent: 'rgba(255, 209, 102, 0.55)',
+        font: '700 12.5px system-ui, sans-serif',
+      });
+    }
     const nextW = step === 4 ? 296 : 244;
     drawButton(ctx, hitboxes, { x: VIEW_W - 36 - nextW, y: 656, w: nextW, h: 44 }, nextLabels[step], {
       primary: true, action: 'cs_next_step', mouse, r: 8,
