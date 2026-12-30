@@ -214,7 +214,7 @@
       statPoints: 0,
       stats: mergedStats,
       powers: {},
-      items: { potion: 2, scroll: 0, bomb: 0, elixir: 0 },
+      items: { potion: 3, scroll: 0, bomb: 0, elixir: 0 },
       weapon: (csOverride && csOverride.starterWeapon) ? { ...csOverride.starterWeapon } : { ...cls.weapon },
       armor: ARMORS[0],
       statuses: {},
@@ -243,7 +243,7 @@
       p.stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0, ...(sp.stats || {}) };
       for (const k of Object.keys(p.stats)) p.stats[k] = Math.min(STAT_CAP || 10, p.stats[k] || 0);
       p.powers = { ...(sp.powers || {}) };
-      p.items = { potion: 2, scroll: 0, bomb: 0, elixir: 0, ...(sp.items || {}) };
+      p.items = { potion: 3, scroll: 0, bomb: 0, elixir: 0, ...(sp.items || {}) };
       if (sp.weapon) p.weapon = sp.weapon;
       if (sp.armor) p.armor = sp.armor;
     }
@@ -595,7 +595,10 @@
     if (key === 'potion') {
       const bonus = prog.powerRank(p, 'alchemist_bag') * 20;
       const healMult = chem.healMultiplier ? chem.healMultiplier(p) : 1;
-      const heal = Math.max(12, Math.round((45 + bonus) * healMult));
+      // Tonic scales with max HP so it stays relevant as floors deepen:
+      // max(35, 30% of max HP), plus Alchemist Pouch bonus.
+      const baseHeal = Math.max(35, Math.round(p.maxHp * 0.30));
+      const heal = Math.max(12, Math.round((baseHeal + bonus) * healMult));
       const before = p.hp;
       p.hp = Math.min(p.maxHp, p.hp + heal);
       const healed = Math.round(p.hp - before);
@@ -675,6 +678,7 @@
         combat.spawnGearDrop(G, prop.x + 18, prop.y, 'weapon', ent.rollLootWeapon(G.rng.loot, G.depth, p.stats.LUK, p));
         combat.emitRing(G, prop.x, prop.y, 64, '#ffd166', 0.36);
         combat.addLog(G, 'Opened Treasure Chest!', '#ffd166');
+        if (ED.barks) ED.barks.trigger(G, 'chest');
         return true;
       }
       if (prop.kind === 'shrine' && !prop.used) {
@@ -692,6 +696,7 @@
         audio.playSfx('power');
         combat.emitRing(G, prop.x, prop.y, 90, '#5eead4', 0.42);
         combat.addLog(G, 'Shrine of Lanterns restored full HP & Ward!', '#5eead4');
+        if (ED.barks) ED.barks.trigger(G, 'shrine');
         return true;
       }
       if (prop.kind === 'merchant') {
@@ -1226,6 +1231,21 @@
 
     combat.updatePlayerAttack(G, simDt);
     combat.updateMonsters(G, simDt);
+    if (ED.barks) ED.barks.tick(G, simDt);
+    // Boss/key-bearer intro framing, once per monster.
+    for (const m of G.monsters) {
+      if (m.hp <= 0 || !(m.boss || m.keyBearer || m.kind === 'warden') || m._engageBanner) continue;
+      if (m.alert || dist(p.x, p.y, m.x, m.y) < 380) {
+        m._engageBanner = true;
+        if (ED.barks) {
+          ED.barks.showBanner(G, `⚔ ${(m.name || 'Guardian').toUpperCase()}`,
+            m.kind === 'warden' ? 'Final Boss · 12/12' : m.boss ? `Floor Boss ${m.bossIndex || ''}/12 · holds the Brass Key` : 'Key Bearer · holds the Brass Key',
+            m.color || '#ffd166');
+          ED.barks.trigger(G, 'bossEngage');
+        }
+        audio.playSfx('boss');
+      }
+    }
     combat.updateProjectiles(G, simDt);
     updateAllies(simDt);
 
@@ -1538,6 +1558,9 @@
         G.charSelect.bonusStats = { STR: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0 };
         G.charSelect.bonusPointsLeft = STARTING_ALLOC_POINTS || 4;
       }
+    } else if (action === 'quick_descend') {
+      G.charSelect = makeCharSelectFromPreset('kaelen');
+      startRun(G.selectedMode || 'explore');
     } else if (action === 'launch_descent') {
       startRun(G.selectedMode || 'explore');
     } else if (action === 'start_mode') {

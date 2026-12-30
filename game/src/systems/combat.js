@@ -902,6 +902,19 @@
     const race = prog.raceDef(p);
     grantXp(G, Math.round(m.xp * (race.xpMult || 1)));
 
+    if (m.keyBearer || m.boss || m.kind === 'warden') {
+      if (ED.barks) {
+        ED.barks.showBanner(G,
+          m.kind === 'warden' ? 'THE WARDEN FALLS' : `${(m.name || 'Guardian')} slain`,
+          m.kind === 'warden' ? 'Claim the Ember Heart' : 'Brass Key dropped — claim it, then descend',
+          m.color || '#ffd166');
+        ED.barks.trigger(G, 'bossKill');
+      }
+    } else if (ED.barks) {
+      if (G.kills === 1) ED.barks.trigger(G, 'firstKill');
+      else if (G.kills % 5 === 0) ED.barks.trigger(G, 'killStreak');
+    }
+
     if (m.keyBearer) {
       spawnGearDrop(G, m.x, m.y, 'key', { name: 'Brass Key' });
       if (G.depth === 1 && !p.hasPet) {
@@ -950,6 +963,7 @@
       sfx('power');
       emitRing(G, p.x, p.y, 92, '#ffd166', 0.48);
       emitFloater(G, p.x, p.y - 26, `LEVEL ${p.level}!`, '#ffd166', true);
+      if (ED.barks) ED.barks.trigger(G, 'levelUp');
       G.powerChoices = prog.rollChoices(G.rng.loot, p, 3);
       addLog(G, G.powerChoices.length
         ? `Reached Level ${p.level}! Choose an Awakening Power.`
@@ -1061,6 +1075,8 @@
       addLog(G, 'Vitality Second Wind saved you from death!', '#4ade80');
       return true;
     }
+
+    if (p.hp > 0 && p.hp < p.maxHp * 0.3 && ED.barks) ED.barks.trigger(G, 'lowHp');
 
     if (p.hp <= 0) {
       p.hp = 0;

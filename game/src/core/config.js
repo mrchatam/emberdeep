@@ -891,7 +891,7 @@
   ];
 
   const ITEMS = {
-    potion: { name: 'Ember Tonic',    key: '1', color: '#e5484d', desc: 'Restore 45 HP & cleanse debuffs' },
+    potion: { name: 'Ember Tonic',    key: '1', color: '#e5484d', desc: 'Restore 30% HP (min 35) & cleanse debuffs' },
     scroll: { name: 'Nova Scroll',    key: '2', color: '#b79cff', desc: 'Storm blast around you' },
     bomb:   { name: 'Cinder Bomb',    key: '3', color: '#ff9a4d', desc: 'Hurl a bouncing ember bomb' },
     elixir: { name: 'Lantern Elixir', key: '4', color: '#ffd166', desc: 'Full HP + Might & Fury' },

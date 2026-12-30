@@ -551,10 +551,56 @@
     return { path, distance: path.length };
   }
 
+
+  // Pick the tile the objective arrow should aim at: the next doorway /
+  // corridor choke point along the path if one is near, else the first
+  // direction-change (turn) tile, else a 7-tile lookahead. Aiming at a
+  // 3-tile lookahead read as "through the wall" in open rooms; aiming at
+  // the doorway the player must actually pass through reads as routing.
+  function isDoorwayTile(dungeon, x, y) {
+    const g = dungeon && dungeon.grid;
+    if (!g || !g[y] || g[y][x] !== FLOOR) return false;
+    const n = g[y - 1] && g[y - 1][x] === FLOOR, s = g[y + 1] && g[y + 1][x] === FLOOR;
+    const w = g[y][x - 1] === FLOOR, e = g[y][x + 1] === FLOOR;
+    // Choke point: floor on one axis, walls on the other.
+    return (n && s && !w && !e) || (w && e && !n && !s);
+  }
+
+  function objectiveWaypoint(dungeon, found, sx, sy) {
+    if (!found || !found.path || !found.path.length) return null;
+    const path = found.path;
+    // Prefer the first doorway tile within the next 16 path tiles.
+    const scan = Math.min(path.length, 16);
+    for (let i = 0; i < scan; i++) {
+      if (isDoorwayTile(dungeon, path[i].x, path[i].y)) {
+        return { x: path[i].x, y: path[i].y, index: i, kind: 'doorway' };
+      }
+    }
+    // Else the first turn tile (direction change) within 12 tiles.
+    let px = sx, py = sy, pdx = null, pdy = null;
+    const turnScan = Math.min(path.length, 12);
+    for (let i = 0; i < turnScan; i++) {
+      const dx = path[i].x - px, dy = path[i].y - py;
+      if (pdx !== null && (dx !== pdx || dy !== pdy)) {
+        return { x: path[i - 1].x, y: path[i - 1].y, index: i - 1, kind: 'turn' };
+      }
+      pdx = dx; pdy = dy; px = path[i].x; py = path[i].y;
+    }
+    const i = Math.min(6, path.length - 1);
+    return { x: path[i].x, y: path[i].y, index: i, kind: i === path.length - 1 ? 'target' : 'lookahead' };
+  }
+
+  // Marker display state: never blank at close range.
+  function markerState(distance) {
+    if (distance == null || !isFinite(distance)) return 'none';
+    return distance <= 3 ? 'here' : 'route';
+  }
+
   const dungeonMod = {
     WALL, FLOOR, generateFloor, roomCenter, roomManhattan, tileToWorld,
     isWall, circleHitsWall, findSafeFloorPos, isFloorConnected,
     moveActor, separateActors, lineOfSight, randomFloorTile, findPath,
+    isDoorwayTile, objectiveWaypoint, markerState,
   };
   ED.dungeon = dungeonMod;
   if (typeof module !== 'undefined' && module.exports) module.exports = dungeonMod;

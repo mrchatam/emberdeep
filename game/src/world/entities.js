@@ -644,7 +644,7 @@
 
     // Slot 1 & 2: Randomized Supply Pool (Tonic always high-chance, plus random tactical items or Companion Salve!)
     const supplies = [
-      { id: 'potion', label: 'Ember Tonic', price: priceWithRarity(24, d, 'common'), kind: 'item', item: 'potion', qty: 1, rarity: 'common', desc: 'Restore 45 HP & cleanse debuffs' },
+      { id: 'potion', label: 'Ember Tonic', price: priceWithRarity(24, d, 'common'), kind: 'item', item: 'potion', qty: 1, rarity: 'common', desc: 'Restore 30% HP (min 35) & cleanse debuffs' },
       { id: 'bomb',   label: 'Cinder Bomb x2', price: priceWithRarity(26, d, 'uncommon'), kind: 'item', item: 'bomb', qty: 2, rarity: 'uncommon', desc: 'Breach monoliths & scorch foes' },
       { id: 'scroll', label: 'Nova Scroll', price: priceWithRarity(28, d, 'uncommon'), kind: 'item', item: 'scroll', qty: 1, rarity: 'uncommon', desc: 'Unseal strongboxes & shock foes' },
       { id: 'elixir', label: 'Lantern Elixir', price: priceWithRarity(40, d, 'rare'), kind: 'item', item: 'elixir', qty: 1, rarity: 'rare', desc: 'Full HP, Resource + Might & Fury' },

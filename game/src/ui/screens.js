@@ -213,8 +213,30 @@
     ctx.fillText('START DESCENT', startRect.x + startRect.w / 2, startRect.y + startRect.h / 2 + 0.5);
     ctx.restore();
 
+    // Secondary quick-start: straight in as the default hero, no wizard.
+    {
+      const quickRect = { x: lx, y: btnY + 62, w: 320, h: 40 };
+      const quickHover = mouse &&
+        mouse.x >= quickRect.x && mouse.x <= quickRect.x + quickRect.w &&
+        mouse.y >= quickRect.y && mouse.y <= quickRect.y + quickRect.h;
+      hitboxes.push({ ...quickRect, action: 'quick_descend' });
+      ctx.save();
+      roundRect(ctx, quickRect.x, quickRect.y, quickRect.w, quickRect.h, 7);
+      ctx.fillStyle = quickHover ? 'rgba(38, 28, 64, 0.94)' : 'rgba(13, 17, 28, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = quickHover ? 'rgba(255, 209, 102, 0.85)' : 'rgba(255, 209, 102, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = quickHover ? '#fef3c7' : '#e2e8f0';
+      ctx.font = '700 12.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Quick Descend as Kaelen', quickRect.x + quickRect.w / 2, quickRect.y + quickRect.h / 2 + 0.5);
+      ctx.restore();
+    }
+
     if (G.hasCheckpointSave) {
-      const contRect = { x: lx, y: btnY + 62, w: 320, h: 40 };
+      const contRect = { x: lx, y: btnY + 112, w: 320, h: 40 };
       const contHover = mouse &&
         mouse.x >= contRect.x && mouse.x <= contRect.x + contRect.w &&
         mouse.y >= contRect.y && mouse.y <= contRect.y + contRect.h;
@@ -235,7 +257,7 @@
     }
 
     // Subtle unboxed Expedition Codex scope line
-    const whisperY = btnY + (G.hasCheckpointSave ? 120 : 74);
+    const whisperY = btnY + (G.hasCheckpointSave ? 170 : 124);
     const wCount = WEAPONS ? WEAPONS.length : 49;
     const mCount = MONSTERS ? Object.keys(MONSTERS).length : 29;
     const bCount = FLOOR_BOSSES ? Object.keys(FLOOR_BOSSES).length : 12;

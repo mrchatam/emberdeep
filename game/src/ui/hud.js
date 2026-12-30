@@ -376,7 +376,37 @@
     // 2) TOP-CENTER: Slim Floor & Biome Strip (Floor X / 24) OR 12-Boss Health Bar
     // =========================================================================
     const warden = G.monsters.find((m) => m.kind === 'warden' && m.hp > 0);
-    const floorBoss = !warden ? G.monsters.find((m) => m.boss && m.hp > 0 && (m.alert || Math.hypot(m.x - p.x, m.y - p.y) < 380)) : null;
+    // Boss framing covers named floor bosses AND key-bearers (Gilded
+    // Guardian on odd floors previously got no bar at all).
+    const floorBoss = !warden ? G.monsters.find((m) => (m.boss || m.keyBearer) && m.hp > 0 && (m.alert || Math.hypot(m.x - p.x, m.y - p.y) < 380)) : null;
+
+    // Objective target + BFS path, computed once for pill + minimap.
+    const objMonster = G.monsters.find((m) => m.hp > 0 && (m.keyBearer || m.boss));
+    const objTarget = p.hasKey && G.dungeon.stairs
+      ? { x: (G.dungeon.stairs.x + 0.5) * TILE, y: (G.dungeon.stairs.y + 0.5) * TILE, kind: 'stairs' }
+      : (objMonster ? { x: objMonster.x, y: objMonster.y, kind: 'boss', monster: objMonster } : null);
+    let objFound = null, objWaypoint = null, objDispDist = null;
+    if (objTarget && dng && dng.findPath) {
+      const ptx2 = Math.floor(p.x / TILE), pty2 = Math.floor(p.y / TILE);
+      const ttx = Math.floor(objTarget.x / TILE), tty = Math.floor(objTarget.y / TILE);
+      const cacheKey = `${ptx2},${pty2}->${ttx},${tty}`;
+      if (!G._objPath || G._objPath.key !== cacheKey) {
+        G._objPath = { key: cacheKey, found: dng.findPath(G.dungeon, ptx2, pty2, ttx, tty) };
+      }
+      objFound = G._objPath.found;
+      if (objFound) {
+        objWaypoint = dng.objectiveWaypoint ? dng.objectiveWaypoint(G.dungeon, objFound, ptx2, pty2) : null;
+        // Hysteresis: a moving boss made the distance oscillate; only
+        // update the displayed number on a real change or after 0.75s.
+        const nowT = G.time || 0;
+        if (!G._objDisp || G._objDisp.kind !== objTarget.kind ||
+            Math.abs(objFound.distance - G._objDisp.value) >= 2 ||
+            nowT - G._objDisp.at > 0.75) {
+          G._objDisp = { kind: objTarget.kind, value: objFound.distance, at: nowT };
+        }
+        objDispDist = G._objDisp.value;
+      }
+    }
     if (warden) {
       const bw2 = 456;
       const bx2 = (VIEW_W - bw2) / 2;
@@ -424,7 +454,9 @@
       ctx.fillStyle = floorBoss.color || '#ffd166';
       ctx.font = '900 11.5px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`BOSS ${floorBoss.bossIndex || 1}/12  ·  ${floorBoss.name.toUpperCase()}`, VIEW_W / 2, 25);
+      ctx.fillText(floorBoss.boss
+        ? `BOSS ${floorBoss.bossIndex || 1}/12  ·  ${floorBoss.name.toUpperCase()}`
+        : `⚔ ${floorBoss.name.toUpperCase()}  ·  KEY BEARER`, VIEW_W / 2, 25);
 
       roundRect(ctx, bx2, 36, bw2, 11, 4);
       ctx.fillStyle = 'rgba(0,0,0,0.72)';
@@ -483,44 +515,26 @@
       ctx.fillText(`${floorLabel} · ${th.name.toUpperCase()} · ${diff.name.toUpperCase()}`, VIEW_W / 2, 26);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '600 12px system-ui, sans-serif';
-      // Direction hint toward the current objective target
+      // Direction hint: arrow aims at the next doorway/turn node on the
+      // BFS path (not through walls), distance is path tiles, and the
+      // marker never blanks at close range.
       let objText = obj;
-      const target = p.hasKey && G.dungeon.stairs
-        ? { x: (G.dungeon.stairs.x + 0.5) * TILE, y: (G.dungeon.stairs.y + 0.5) * TILE }
-        : (() => { const kb = G.monsters.find((m) => m.hp > 0 && (m.keyBearer || m.boss));
-                   return kb ? { x: kb.x, y: kb.y } : null; })();
-      if (target) {
-        // Path-aware guidance: BFS over walkable tiles so the arrow routes
-        // through doors/corridors instead of pointing through walls, and
-        // the distance is path length, not straight-line. Cached per
-        // player/target tile pair; recomputed at most ~2x/sec while moving.
-        const ptx2 = Math.floor(p.x / TILE), pty2 = Math.floor(p.y / TILE);
-        const ttx = Math.floor(target.x / TILE), tty = Math.floor(target.y / TILE);
-        const cacheKey = `${ptx2},${pty2}->${ttx},${tty}`;
-        if (!G._objPath || G._objPath.key !== cacheKey) {
-          const found = (dng && dng.findPath) ? dng.findPath(G.dungeon, ptx2, pty2, ttx, tty) : null;
-          G._objPath = { key: cacheKey, found };
-        }
-        const found = G._objPath.found;
-        if (found && found.distance > 3) {
-          // Aim at a lookahead waypoint a few tiles along the path so the
-          // arrow is stable in open rooms but turns at doorways.
-          const wp = found.path[Math.min(3, found.path.length - 1)];
-          const dx = (wp.x + 0.5) * TILE - p.x, dy = (wp.y + 0.5) * TILE - p.y;
-          const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-          const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
-          objText = `${obj}  ${arrow} ${found.distance}t`;
-        } else if (!found) {
-          // No walkable path (should not happen on generated floors):
-          // fall back to straight-line hint rather than showing nothing.
-          const dx = target.x - p.x, dy = target.y - p.y;
-          const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
-          if (distTiles > 3) {
-            const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-            const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
-            objText = `${obj}  ${arrow} ${distTiles}t`;
-          }
-        }
+      if (objTarget && objFound) {
+        const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+        const wp = objWaypoint;
+        const aimX = wp ? (wp.x + 0.5) * TILE : objTarget.x;
+        const aimY = wp ? (wp.y + 0.5) * TILE : objTarget.y;
+        const arrow = dirs[Math.round(((Math.atan2(aimY - p.y, aimX - p.x) * 180 / Math.PI) + 360) / 45) % 8];
+        const state = dng.markerState ? dng.markerState(objFound.distance) : 'route';
+        objText = state === 'here'
+          ? `${obj}  ${arrow} ${objDispDist}t · here`
+          : `${obj}  ${arrow} ${objDispDist}t`;
+      } else if (objTarget) {
+        const dx = objTarget.x - p.x, dy = objTarget.y - p.y;
+        const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
+        const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+        const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
+        objText = `${obj}  ${arrow} ${distTiles}t${distTiles <= 3 ? ' · here' : ''}`;
       }
       ctx.fillText(objText, VIEW_W / 2, 42);
     }
@@ -546,11 +560,31 @@
     if (mm) ctx.drawImage(mm, mmX, mmY);
 
     if (G.dungeon.stairs) {
+      // Objective markers always show on the minimap (routing aid, not
+      // fog-of-war content): stairs square, boss/key diamond, door dot.
       const st = G.dungeon.stairs;
-      if (G.dungeon.explored[st.y][st.x]) {
-        ctx.fillStyle = p.hasKey ? '#ffd166' : '#a78bfa';
-        ctx.fillRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
-      }
+      ctx.fillStyle = p.hasKey ? '#ffd166' : '#a78bfa';
+      ctx.fillRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1;
+      ctx.strokeRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
+    }
+    if (objTarget && objTarget.kind === 'boss') {
+      const bx = mmX + Math.floor(objTarget.x / TILE) * MM + 1.5;
+      const by = mmY + Math.floor(objTarget.y / TILE) * MM + 1.5;
+      const pulse = 4.5 + Math.sin((G.time || 0) * 5) * 1.2;
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.moveTo(bx, by - pulse); ctx.lineTo(bx + pulse, by);
+      ctx.lineTo(bx, by + pulse); ctx.lineTo(bx - pulse, by);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    if (objWaypoint && (objWaypoint.kind === 'doorway' || objWaypoint.kind === 'turn')) {
+      ctx.fillStyle = '#5eead4';
+      ctx.beginPath();
+      ctx.arc(mmX + objWaypoint.x * MM + 1.5, mmY + objWaypoint.y * MM + 1.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1; ctx.stroke();
     }
     const visMap = G.dungeon.visible;
     const isArenaMap = G.runMode === 'bossrush' || (G.depth >= FINAL_FLOOR && G.runMode !== 'endless');
@@ -648,6 +682,88 @@
       } else {
         ctx.fillRect(cx2 - 5, cy2 - 6, 3.5, 12);
         ctx.fillRect(cx2 + 1.5, cy2 - 6, 3.5, 12);
+      }
+    }
+
+    // =========================================================================
+    // 3b) Boss nameplate (screen-space, above the boss), center banner, bark
+    // =========================================================================
+    {
+      const zoom = (ED.world && ED.world.WORLD_ZOOM) || 1.3;
+      const toScreen = (wx, wy) => ({
+        x: VIEW_W / 2 + (wx - G.cam.x) * zoom,
+        y: VIEW_H / 2 + (wy - G.cam.y) * zoom,
+      });
+      const plateBoss = warden || floorBoss;
+      if (plateBoss && G.mode === 'playing') {
+        const sp = toScreen(plateBoss.x, plateBoss.y);
+        if (sp.x > -80 && sp.x < VIEW_W + 80 && sp.y > 40 && sp.y < VIEW_H + 40) {
+          const label = `⚔ ${(plateBoss.name || 'Boss').toUpperCase()}`;
+          ctx.font = '900 12px Georgia, serif';
+          const tw = ctx.measureText(label).width;
+          const pw = Math.max(120, tw + 24);
+          const px3 = sp.x - pw / 2, py3 = sp.y - 86;
+          roundRect(ctx, px3, py3, pw, 34, 7);
+          ctx.fillStyle = 'rgba(13, 10, 24, 0.88)';
+          ctx.fill();
+          ctx.strokeStyle = plateBoss.color || '#ffd166';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.fillStyle = plateBoss.color || '#ffd166';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, sp.x, py3 + 13);
+          const frac3 = Math.max(0, Math.min(1, plateBoss.hp / Math.max(1, plateBoss.maxHp)));
+          roundRect(ctx, px3 + 8, py3 + 21, pw - 16, 7, 3);
+          ctx.fillStyle = 'rgba(0,0,0,0.72)';
+          ctx.fill();
+          if (frac3 > 0) {
+            roundRect(ctx, px3 + 8, py3 + 21, (pw - 16) * frac3, 7, 3);
+            ctx.fillStyle = plateBoss.color || '#ffd166';
+            ctx.fill();
+          }
+        }
+      }
+      if (G.banner && G.mode === 'playing') {
+        const b = G.banner;
+        const alpha = Math.max(0, Math.min(1, b.ttl / 0.5, (b.maxTtl - b.ttl) / 0.25 + 0.2));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.textAlign = 'center';
+        ctx.font = '900 30px Georgia, serif';
+        ctx.strokeStyle = '#090612';
+        ctx.lineWidth = 5;
+        ctx.strokeText(b.title, VIEW_W / 2, 118);
+        ctx.fillStyle = b.color || '#ffd166';
+        ctx.fillText(b.title, VIEW_W / 2, 118);
+        if (b.sub) {
+          ctx.font = '700 14px system-ui, sans-serif';
+          ctx.strokeText(b.sub, VIEW_W / 2, 142);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(b.sub, VIEW_W / 2, 142);
+        }
+        ctx.restore();
+      }
+      const bark = G._barks && G._barks.current;
+      if (bark && G.mode === 'playing') {
+        const sp = toScreen(p.x, p.y);
+        const alpha = Math.max(0, Math.min(1, bark.ttl / 0.6));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = 'italic 600 13px Georgia, serif';
+        const tw = ctx.measureText(bark.text).width;
+        const bw3 = tw + 26, bh3 = 26;
+        const bx3 = Math.max(8, Math.min(VIEW_W - bw3 - 8, sp.x - bw3 / 2));
+        const by3 = Math.max(70, sp.y - 118);
+        roundRect(ctx, bx3, by3, bw3, bh3, 13);
+        ctx.fillStyle = 'rgba(13, 10, 24, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = bark.priority ? 'rgba(255, 209, 102, 0.75)' : 'rgba(183, 156, 255, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#f1f5f9';
+        ctx.textAlign = 'center';
+        ctx.fillText(bark.text, bx3 + bw3 / 2, by3 + 17);
+        ctx.restore();
       }
     }
 

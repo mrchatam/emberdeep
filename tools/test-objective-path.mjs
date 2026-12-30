@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 require('../game/src/core/config.js');
 const random = require('../game/src/core/random.js');
 const dungeonMod = require('../game/src/world/dungeon.js');
-const { generateFloor, findPath, FLOOR, WALL } = dungeonMod;
+const { generateFloor, findPath, objectiveWaypoint, markerState, isDoorwayTile, FLOOR, WALL } = dungeonMod;
 
 let failures = 0;
 const fail = (msg) => { console.error('FAIL:', msg); failures++; };
@@ -26,6 +26,20 @@ const fail = (msg) => { console.error('FAIL:', msg); failures++; };
     if (!(found.distance > straight)) fail(`maze: path distance ${found.distance} should exceed straight ${straight}`);
     console.log(`maze: path ${found.distance}t vs straight ${straight}t, routes via gap (32,40)`);
   }
+  // Doorway-node selection: arrow must aim at the gap tile itself,
+  // not at a lookahead tile pointing through the wall.
+  // Nearer start so the gap is the next doorway node on the route.
+  const near = findPath(fake, 24, 32, 40, 32);
+  const wp = objectiveWaypoint(fake, near, 24, 32);
+  if (!wp || wp.kind !== 'doorway' || wp.x !== 32 || wp.y !== 40) {
+    fail(`maze: waypoint should be doorway gap (32,40), got ${JSON.stringify(wp)}`);
+  } else console.log('maze: waypoint is doorway gap (32,40)');
+  if (!isDoorwayTile(fake, 32, 40)) fail('maze: gap tile not detected as doorway');
+  // Close-range marker state never blanks.
+  if (markerState(0) !== 'here' || markerState(3) !== 'here') fail('markerState: <=3t must be here');
+  if (markerState(4) !== 'route' || markerState(40) !== 'route') fail('markerState: >3t must be route');
+  if (markerState(null) !== 'none') fail('markerState: null must be none');
+  console.log('markerState: here<=3t, route>3t, none=null');
   // Sealed target -> null, not a crash or a wall-crossing path.
   for (let y = 0; y < H; y++) grid[y][32] = WALL;
   if (findPath(fake, 10, 10, 54, 10) !== null) fail('sealed maze: expected null');
@@ -58,6 +72,14 @@ for (let seed = 1; seed <= 60; seed++) {
     maxRatio = Math.max(maxRatio, found.distance / Math.max(1, straight));
     checked++;
   }
+}
+{
+  const streams = random.rngStreams(4242);
+  const dungeon = generateFloor(streams.floor, 1, 'explore');
+  const found = findPath(dungeon, dungeon.start.x, dungeon.start.y, dungeon.stairs.x, dungeon.stairs.y);
+  const wp = objectiveWaypoint(dungeon, found, dungeon.start.x, dungeon.start.y);
+  if (!wp || dungeon.grid[wp.y][wp.x] !== FLOOR) fail('generated: waypoint not on floor');
+  else console.log(`generated: waypoint kind=${wp.kind} at ${wp.x},${wp.y} (path ${found.distance}t)`);
 }
 console.log(`generated floors: ${checked} spawn->stairs paths valid; ${detours} needed >15% detour vs straight line; max path/straight ratio ${maxRatio.toFixed(2)}`);
 

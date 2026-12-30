@@ -964,7 +964,7 @@ html, body {
   ];
 
   const ITEMS = {
-    potion: { name: 'Ember Tonic',    key: '1', color: '#e5484d', desc: 'Restore 45 HP & cleanse debuffs' },
+    potion: { name: 'Ember Tonic',    key: '1', color: '#e5484d', desc: 'Restore 30% HP (min 35) & cleanse debuffs' },
     scroll: { name: 'Nova Scroll',    key: '2', color: '#b79cff', desc: 'Storm blast around you' },
     bomb:   { name: 'Cinder Bomb',    key: '3', color: '#ff9a4d', desc: 'Hurl a bouncing ember bomb' },
     elixir: { name: 'Lantern Elixir', key: '4', color: '#ffd166', desc: 'Full HP + Might & Fury' },
@@ -1897,10 +1897,56 @@ html, body {
     return { path, distance: path.length };
   }
 
+
+  // Pick the tile the objective arrow should aim at: the next doorway /
+  // corridor choke point along the path if one is near, else the first
+  // direction-change (turn) tile, else a 7-tile lookahead. Aiming at a
+  // 3-tile lookahead read as "through the wall" in open rooms; aiming at
+  // the doorway the player must actually pass through reads as routing.
+  function isDoorwayTile(dungeon, x, y) {
+    const g = dungeon && dungeon.grid;
+    if (!g || !g[y] || g[y][x] !== FLOOR) return false;
+    const n = g[y - 1] && g[y - 1][x] === FLOOR, s = g[y + 1] && g[y + 1][x] === FLOOR;
+    const w = g[y][x - 1] === FLOOR, e = g[y][x + 1] === FLOOR;
+    // Choke point: floor on one axis, walls on the other.
+    return (n && s && !w && !e) || (w && e && !n && !s);
+  }
+
+  function objectiveWaypoint(dungeon, found, sx, sy) {
+    if (!found || !found.path || !found.path.length) return null;
+    const path = found.path;
+    // Prefer the first doorway tile within the next 16 path tiles.
+    const scan = Math.min(path.length, 16);
+    for (let i = 0; i < scan; i++) {
+      if (isDoorwayTile(dungeon, path[i].x, path[i].y)) {
+        return { x: path[i].x, y: path[i].y, index: i, kind: 'doorway' };
+      }
+    }
+    // Else the first turn tile (direction change) within 12 tiles.
+    let px = sx, py = sy, pdx = null, pdy = null;
+    const turnScan = Math.min(path.length, 12);
+    for (let i = 0; i < turnScan; i++) {
+      const dx = path[i].x - px, dy = path[i].y - py;
+      if (pdx !== null && (dx !== pdx || dy !== pdy)) {
+        return { x: path[i - 1].x, y: path[i - 1].y, index: i - 1, kind: 'turn' };
+      }
+      pdx = dx; pdy = dy; px = path[i].x; py = path[i].y;
+    }
+    const i = Math.min(6, path.length - 1);
+    return { x: path[i].x, y: path[i].y, index: i, kind: i === path.length - 1 ? 'target' : 'lookahead' };
+  }
+
+  // Marker display state: never blank at close range.
+  function markerState(distance) {
+    if (distance == null || !isFinite(distance)) return 'none';
+    return distance <= 3 ? 'here' : 'route';
+  }
+
   const dungeonMod = {
     WALL, FLOOR, generateFloor, roomCenter, roomManhattan, tileToWorld,
     isWall, circleHitsWall, findSafeFloorPos, isFloorConnected,
     moveActor, separateActors, lineOfSight, randomFloorTile, findPath,
+    isDoorwayTile, objectiveWaypoint, markerState,
   };
   ED.dungeon = dungeonMod;
   if (typeof module !== 'undefined' && module.exports) module.exports = dungeonMod;
@@ -3447,7 +3493,7 @@ html, body {
 
     // Slot 1 & 2: Randomized Supply Pool (Tonic always high-chance, plus random tactical items or Companion Salve!)
     const supplies = [
-      { id: 'potion', label: 'Ember Tonic', price: priceWithRarity(24, d, 'common'), kind: 'item', item: 'potion', qty: 1, rarity: 'common', desc: 'Restore 45 HP & cleanse debuffs' },
+      { id: 'potion', label: 'Ember Tonic', price: priceWithRarity(24, d, 'common'), kind: 'item', item: 'potion', qty: 1, rarity: 'common', desc: 'Restore 30% HP (min 35) & cleanse debuffs' },
       { id: 'bomb',   label: 'Cinder Bomb x2', price: priceWithRarity(26, d, 'uncommon'), kind: 'item', item: 'bomb', qty: 2, rarity: 'uncommon', desc: 'Breach monoliths & scorch foes' },
       { id: 'scroll', label: 'Nova Scroll', price: priceWithRarity(28, d, 'uncommon'), kind: 'item', item: 'scroll', qty: 1, rarity: 'uncommon', desc: 'Unseal strongboxes & shock foes' },
       { id: 'elixir', label: 'Lantern Elixir', price: priceWithRarity(40, d, 'rare'), kind: 'item', item: 'elixir', qty: 1, rarity: 'rare', desc: 'Full HP, Resource + Might & Fury' },
@@ -3863,6 +3909,128 @@ html, body {
   const audio = { unlock, setMuted, isMuted, setVolumes, getVolumes, duckMusic, playSfx, updateBgm };
   ED.audio = audio;
   if (typeof module !== 'undefined' && module.exports) module.exports = audio;
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+
+</script>
+  <script>
+// Emberdeep — Reactive text barks + center-screen banners.
+// Text only, no voice. Pools rotate without repeating until exhausted;
+// a global cooldown keeps barks from spamming over telegraphs.
+(function (root) {
+  'use strict';
+  const ED = (root.ED = root.ED || {});
+
+  const POOLS = {
+    firstKill: [
+      'First one down. The lantern holds.',
+      'It moved. I moved first.',
+      'One shadow fewer.',
+      'Steady hands. Keep walking.',
+    ],
+    killStreak: [
+      'They keep coming. So do I.',
+      'The dark is thinning.',
+      'Another ember for the road.',
+      'No rest yet — the stairs are waiting.',
+      'That rhythm. Hold it.',
+    ],
+    lowHp: [
+      'Too much blood. Tonic — now.',
+      'I can hear my own heartbeat. Bad sign.',
+      'Not here. Not in the dark.',
+      'Lantern, stay lit. So will I.',
+    ],
+    levelUp: [
+      'Something in me just caught fire.',
+      'Stronger. The deep noticed.',
+      'New strength, same lantern.',
+      'I feel the ember grow.',
+    ],
+    bossEngage: [
+      'There you are. I need that key.',
+      'Big shadow. Bigger lantern.',
+      'No running. It would only follow.',
+      'Alright, guardian. Earn the name.',
+    ],
+    bossKill: [
+      'Down. The key is mine.',
+      'The lantern outlasts the lock.',
+      'Rest now. I will take it from here.',
+      'That door just got closer.',
+    ],
+    shrine: [
+      'Warm light. I had forgotten.',
+      'Breathe. Mend. Descend.',
+      'The shrine remembers kindness.',
+      'Whole again — for a while.',
+    ],
+    chest: [
+      'Please be useful. Please be useful.',
+      'Old locks, new luck.',
+      'Someone hid this for a reason.',
+      'Into the pack it goes.',
+    ],
+  };
+
+  const PRIORITY = new Set(['bossEngage', 'bossKill', 'lowHp']);
+  const COOLDOWN = 8; // seconds between barks, priority included
+  const BARK_TTL = 3.2;
+  const BANNER_TTL = 3.4;
+
+  function state(G) {
+    if (!G._barks) G._barks = { lastAt: -Infinity, idx: {}, current: null };
+    return G._barks;
+  }
+
+  // Returns the bark text shown, or null if suppressed by cooldown/unknown event.
+  function trigger(G, event) {
+    if (!G || !POOLS[event]) return null;
+    const st = state(G);
+    const now = G.time || 0;
+    if (now - st.lastAt < COOLDOWN) return null;
+    const pool = POOLS[event];
+    const i = st.idx[event] || 0;
+    const text = pool[i % pool.length];
+    st.idx[event] = i + 1;
+    st.lastAt = now;
+    st.current = {
+      text, event,
+      priority: PRIORITY.has(event),
+      ttl: BARK_TTL, maxTtl: BARK_TTL,
+      speaker: 'hero',
+    };
+    return text;
+  }
+
+  function showBanner(G, title, sub, color) {
+    if (!G) return null;
+    G.banner = {
+      title: String(title || ''),
+      sub: String(sub || ''),
+      color: color || '#ffd166',
+      ttl: BANNER_TTL, maxTtl: BANNER_TTL,
+    };
+    return G.banner;
+  }
+
+  // Tick bark/banner lifetimes; call only while playing so modals/pause
+  // do not eat the display time.
+  function tick(G, dt) {
+    if (!G) return;
+    const st = G._barks;
+    if (st && st.current) {
+      st.current.ttl -= dt;
+      if (st.current.ttl <= 0) st.current = null;
+    }
+    if (G.banner) {
+      G.banner.ttl -= dt;
+      if (G.banner.ttl <= 0) G.banner = null;
+    }
+  }
+
+  const barks = { trigger, showBanner, tick, POOLS, COOLDOWN };
+  ED.barks = barks;
+  if (typeof module !== 'undefined' && module.exports) module.exports = barks;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 
 </script>
@@ -4771,6 +4939,19 @@ html, body {
     const race = prog.raceDef(p);
     grantXp(G, Math.round(m.xp * (race.xpMult || 1)));
 
+    if (m.keyBearer || m.boss || m.kind === 'warden') {
+      if (ED.barks) {
+        ED.barks.showBanner(G,
+          m.kind === 'warden' ? 'THE WARDEN FALLS' : `${(m.name || 'Guardian')} slain`,
+          m.kind === 'warden' ? 'Claim the Ember Heart' : 'Brass Key dropped — claim it, then descend',
+          m.color || '#ffd166');
+        ED.barks.trigger(G, 'bossKill');
+      }
+    } else if (ED.barks) {
+      if (G.kills === 1) ED.barks.trigger(G, 'firstKill');
+      else if (G.kills % 5 === 0) ED.barks.trigger(G, 'killStreak');
+    }
+
     if (m.keyBearer) {
       spawnGearDrop(G, m.x, m.y, 'key', { name: 'Brass Key' });
       if (G.depth === 1 && !p.hasPet) {
@@ -4819,6 +5000,7 @@ html, body {
       sfx('power');
       emitRing(G, p.x, p.y, 92, '#ffd166', 0.48);
       emitFloater(G, p.x, p.y - 26, `LEVEL ${p.level}!`, '#ffd166', true);
+      if (ED.barks) ED.barks.trigger(G, 'levelUp');
       G.powerChoices = prog.rollChoices(G.rng.loot, p, 3);
       addLog(G, G.powerChoices.length
         ? `Reached Level ${p.level}! Choose an Awakening Power.`
@@ -4930,6 +5112,8 @@ html, body {
       addLog(G, 'Vitality Second Wind saved you from death!', '#4ade80');
       return true;
     }
+
+    if (p.hp > 0 && p.hp < p.maxHp * 0.3 && ED.barks) ED.barks.trigger(G, 'lowHp');
 
     if (p.hp <= 0) {
       p.hp = 0;
@@ -11927,7 +12111,37 @@ html, body {
     // 2) TOP-CENTER: Slim Floor & Biome Strip (Floor X / 24) OR 12-Boss Health Bar
     // =========================================================================
     const warden = G.monsters.find((m) => m.kind === 'warden' && m.hp > 0);
-    const floorBoss = !warden ? G.monsters.find((m) => m.boss && m.hp > 0 && (m.alert || Math.hypot(m.x - p.x, m.y - p.y) < 380)) : null;
+    // Boss framing covers named floor bosses AND key-bearers (Gilded
+    // Guardian on odd floors previously got no bar at all).
+    const floorBoss = !warden ? G.monsters.find((m) => (m.boss || m.keyBearer) && m.hp > 0 && (m.alert || Math.hypot(m.x - p.x, m.y - p.y) < 380)) : null;
+
+    // Objective target + BFS path, computed once for pill + minimap.
+    const objMonster = G.monsters.find((m) => m.hp > 0 && (m.keyBearer || m.boss));
+    const objTarget = p.hasKey && G.dungeon.stairs
+      ? { x: (G.dungeon.stairs.x + 0.5) * TILE, y: (G.dungeon.stairs.y + 0.5) * TILE, kind: 'stairs' }
+      : (objMonster ? { x: objMonster.x, y: objMonster.y, kind: 'boss', monster: objMonster } : null);
+    let objFound = null, objWaypoint = null, objDispDist = null;
+    if (objTarget && dng && dng.findPath) {
+      const ptx2 = Math.floor(p.x / TILE), pty2 = Math.floor(p.y / TILE);
+      const ttx = Math.floor(objTarget.x / TILE), tty = Math.floor(objTarget.y / TILE);
+      const cacheKey = `${ptx2},${pty2}->${ttx},${tty}`;
+      if (!G._objPath || G._objPath.key !== cacheKey) {
+        G._objPath = { key: cacheKey, found: dng.findPath(G.dungeon, ptx2, pty2, ttx, tty) };
+      }
+      objFound = G._objPath.found;
+      if (objFound) {
+        objWaypoint = dng.objectiveWaypoint ? dng.objectiveWaypoint(G.dungeon, objFound, ptx2, pty2) : null;
+        // Hysteresis: a moving boss made the distance oscillate; only
+        // update the displayed number on a real change or after 0.75s.
+        const nowT = G.time || 0;
+        if (!G._objDisp || G._objDisp.kind !== objTarget.kind ||
+            Math.abs(objFound.distance - G._objDisp.value) >= 2 ||
+            nowT - G._objDisp.at > 0.75) {
+          G._objDisp = { kind: objTarget.kind, value: objFound.distance, at: nowT };
+        }
+        objDispDist = G._objDisp.value;
+      }
+    }
     if (warden) {
       const bw2 = 456;
       const bx2 = (VIEW_W - bw2) / 2;
@@ -11975,7 +12189,9 @@ html, body {
       ctx.fillStyle = floorBoss.color || '#ffd166';
       ctx.font = '900 11.5px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`BOSS ${floorBoss.bossIndex || 1}/12  ·  ${floorBoss.name.toUpperCase()}`, VIEW_W / 2, 25);
+      ctx.fillText(floorBoss.boss
+        ? `BOSS ${floorBoss.bossIndex || 1}/12  ·  ${floorBoss.name.toUpperCase()}`
+        : `⚔ ${floorBoss.name.toUpperCase()}  ·  KEY BEARER`, VIEW_W / 2, 25);
 
       roundRect(ctx, bx2, 36, bw2, 11, 4);
       ctx.fillStyle = 'rgba(0,0,0,0.72)';
@@ -12034,44 +12250,26 @@ html, body {
       ctx.fillText(`${floorLabel} · ${th.name.toUpperCase()} · ${diff.name.toUpperCase()}`, VIEW_W / 2, 26);
       ctx.fillStyle = '#f8fafc';
       ctx.font = '600 12px system-ui, sans-serif';
-      // Direction hint toward the current objective target
+      // Direction hint: arrow aims at the next doorway/turn node on the
+      // BFS path (not through walls), distance is path tiles, and the
+      // marker never blanks at close range.
       let objText = obj;
-      const target = p.hasKey && G.dungeon.stairs
-        ? { x: (G.dungeon.stairs.x + 0.5) * TILE, y: (G.dungeon.stairs.y + 0.5) * TILE }
-        : (() => { const kb = G.monsters.find((m) => m.hp > 0 && (m.keyBearer || m.boss));
-                   return kb ? { x: kb.x, y: kb.y } : null; })();
-      if (target) {
-        // Path-aware guidance: BFS over walkable tiles so the arrow routes
-        // through doors/corridors instead of pointing through walls, and
-        // the distance is path length, not straight-line. Cached per
-        // player/target tile pair; recomputed at most ~2x/sec while moving.
-        const ptx2 = Math.floor(p.x / TILE), pty2 = Math.floor(p.y / TILE);
-        const ttx = Math.floor(target.x / TILE), tty = Math.floor(target.y / TILE);
-        const cacheKey = `${ptx2},${pty2}->${ttx},${tty}`;
-        if (!G._objPath || G._objPath.key !== cacheKey) {
-          const found = (dng && dng.findPath) ? dng.findPath(G.dungeon, ptx2, pty2, ttx, tty) : null;
-          G._objPath = { key: cacheKey, found };
-        }
-        const found = G._objPath.found;
-        if (found && found.distance > 3) {
-          // Aim at a lookahead waypoint a few tiles along the path so the
-          // arrow is stable in open rooms but turns at doorways.
-          const wp = found.path[Math.min(3, found.path.length - 1)];
-          const dx = (wp.x + 0.5) * TILE - p.x, dy = (wp.y + 0.5) * TILE - p.y;
-          const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-          const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
-          objText = `${obj}  ${arrow} ${found.distance}t`;
-        } else if (!found) {
-          // No walkable path (should not happen on generated floors):
-          // fall back to straight-line hint rather than showing nothing.
-          const dx = target.x - p.x, dy = target.y - p.y;
-          const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
-          if (distTiles > 3) {
-            const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-            const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
-            objText = `${obj}  ${arrow} ${distTiles}t`;
-          }
-        }
+      if (objTarget && objFound) {
+        const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+        const wp = objWaypoint;
+        const aimX = wp ? (wp.x + 0.5) * TILE : objTarget.x;
+        const aimY = wp ? (wp.y + 0.5) * TILE : objTarget.y;
+        const arrow = dirs[Math.round(((Math.atan2(aimY - p.y, aimX - p.x) * 180 / Math.PI) + 360) / 45) % 8];
+        const state = dng.markerState ? dng.markerState(objFound.distance) : 'route';
+        objText = state === 'here'
+          ? `${obj}  ${arrow} ${objDispDist}t · here`
+          : `${obj}  ${arrow} ${objDispDist}t`;
+      } else if (objTarget) {
+        const dx = objTarget.x - p.x, dy = objTarget.y - p.y;
+        const distTiles = Math.round(Math.hypot(dx, dy) / TILE);
+        const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+        const arrow = dirs[Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) / 45) % 8];
+        objText = `${obj}  ${arrow} ${distTiles}t${distTiles <= 3 ? ' · here' : ''}`;
       }
       ctx.fillText(objText, VIEW_W / 2, 42);
     }
@@ -12097,11 +12295,31 @@ html, body {
     if (mm) ctx.drawImage(mm, mmX, mmY);
 
     if (G.dungeon.stairs) {
+      // Objective markers always show on the minimap (routing aid, not
+      // fog-of-war content): stairs square, boss/key diamond, door dot.
       const st = G.dungeon.stairs;
-      if (G.dungeon.explored[st.y][st.x]) {
-        ctx.fillStyle = p.hasKey ? '#ffd166' : '#a78bfa';
-        ctx.fillRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
-      }
+      ctx.fillStyle = p.hasKey ? '#ffd166' : '#a78bfa';
+      ctx.fillRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1;
+      ctx.strokeRect(mmX + st.x * MM - 3, mmY + st.y * MM - 3, 7, 7);
+    }
+    if (objTarget && objTarget.kind === 'boss') {
+      const bx = mmX + Math.floor(objTarget.x / TILE) * MM + 1.5;
+      const by = mmY + Math.floor(objTarget.y / TILE) * MM + 1.5;
+      const pulse = 4.5 + Math.sin((G.time || 0) * 5) * 1.2;
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.moveTo(bx, by - pulse); ctx.lineTo(bx + pulse, by);
+      ctx.lineTo(bx, by + pulse); ctx.lineTo(bx - pulse, by);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    if (objWaypoint && (objWaypoint.kind === 'doorway' || objWaypoint.kind === 'turn')) {
+      ctx.fillStyle = '#5eead4';
+      ctx.beginPath();
+      ctx.arc(mmX + objWaypoint.x * MM + 1.5, mmY + objWaypoint.y * MM + 1.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0d0917'; ctx.lineWidth = 1; ctx.stroke();
     }
     const visMap = G.dungeon.visible;
     const isArenaMap = G.runMode === 'bossrush' || (G.depth >= FINAL_FLOOR && G.runMode !== 'endless');
@@ -12199,6 +12417,88 @@ html, body {
       } else {
         ctx.fillRect(cx2 - 5, cy2 - 6, 3.5, 12);
         ctx.fillRect(cx2 + 1.5, cy2 - 6, 3.5, 12);
+      }
+    }
+
+    // =========================================================================
+    // 3b) Boss nameplate (screen-space, above the boss), center banner, bark
+    // =========================================================================
+    {
+      const zoom = (ED.world && ED.world.WORLD_ZOOM) || 1.3;
+      const toScreen = (wx, wy) => ({
+        x: VIEW_W / 2 + (wx - G.cam.x) * zoom,
+        y: VIEW_H / 2 + (wy - G.cam.y) * zoom,
+      });
+      const plateBoss = warden || floorBoss;
+      if (plateBoss && G.mode === 'playing') {
+        const sp = toScreen(plateBoss.x, plateBoss.y);
+        if (sp.x > -80 && sp.x < VIEW_W + 80 && sp.y > 40 && sp.y < VIEW_H + 40) {
+          const label = `⚔ ${(plateBoss.name || 'Boss').toUpperCase()}`;
+          ctx.font = '900 12px Georgia, serif';
+          const tw = ctx.measureText(label).width;
+          const pw = Math.max(120, tw + 24);
+          const px3 = sp.x - pw / 2, py3 = sp.y - 86;
+          roundRect(ctx, px3, py3, pw, 34, 7);
+          ctx.fillStyle = 'rgba(13, 10, 24, 0.88)';
+          ctx.fill();
+          ctx.strokeStyle = plateBoss.color || '#ffd166';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.fillStyle = plateBoss.color || '#ffd166';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, sp.x, py3 + 13);
+          const frac3 = Math.max(0, Math.min(1, plateBoss.hp / Math.max(1, plateBoss.maxHp)));
+          roundRect(ctx, px3 + 8, py3 + 21, pw - 16, 7, 3);
+          ctx.fillStyle = 'rgba(0,0,0,0.72)';
+          ctx.fill();
+          if (frac3 > 0) {
+            roundRect(ctx, px3 + 8, py3 + 21, (pw - 16) * frac3, 7, 3);
+            ctx.fillStyle = plateBoss.color || '#ffd166';
+            ctx.fill();
+          }
+        }
+      }
+      if (G.banner && G.mode === 'playing') {
+        const b = G.banner;
+        const alpha = Math.max(0, Math.min(1, b.ttl / 0.5, (b.maxTtl - b.ttl) / 0.25 + 0.2));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.textAlign = 'center';
+        ctx.font = '900 30px Georgia, serif';
+        ctx.strokeStyle = '#090612';
+        ctx.lineWidth = 5;
+        ctx.strokeText(b.title, VIEW_W / 2, 118);
+        ctx.fillStyle = b.color || '#ffd166';
+        ctx.fillText(b.title, VIEW_W / 2, 118);
+        if (b.sub) {
+          ctx.font = '700 14px system-ui, sans-serif';
+          ctx.strokeText(b.sub, VIEW_W / 2, 142);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(b.sub, VIEW_W / 2, 142);
+        }
+        ctx.restore();
+      }
+      const bark = G._barks && G._barks.current;
+      if (bark && G.mode === 'playing') {
+        const sp = toScreen(p.x, p.y);
+        const alpha = Math.max(0, Math.min(1, bark.ttl / 0.6));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = 'italic 600 13px Georgia, serif';
+        const tw = ctx.measureText(bark.text).width;
+        const bw3 = tw + 26, bh3 = 26;
+        const bx3 = Math.max(8, Math.min(VIEW_W - bw3 - 8, sp.x - bw3 / 2));
+        const by3 = Math.max(70, sp.y - 118);
+        roundRect(ctx, bx3, by3, bw3, bh3, 13);
+        ctx.fillStyle = 'rgba(13, 10, 24, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = bark.priority ? 'rgba(255, 209, 102, 0.75)' : 'rgba(183, 156, 255, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#f1f5f9';
+        ctx.textAlign = 'center';
+        ctx.fillText(bark.text, bx3 + bw3 / 2, by3 + 17);
+        ctx.restore();
       }
     }
 
@@ -12643,8 +12943,30 @@ html, body {
     ctx.fillText('START DESCENT', startRect.x + startRect.w / 2, startRect.y + startRect.h / 2 + 0.5);
     ctx.restore();
 
+    // Secondary quick-start: straight in as the default hero, no wizard.
+    {
+      const quickRect = { x: lx, y: btnY + 62, w: 320, h: 40 };
+      const quickHover = mouse &&
+        mouse.x >= quickRect.x && mouse.x <= quickRect.x + quickRect.w &&
+        mouse.y >= quickRect.y && mouse.y <= quickRect.y + quickRect.h;
+      hitboxes.push({ ...quickRect, action: 'quick_descend' });
+      ctx.save();
+      roundRect(ctx, quickRect.x, quickRect.y, quickRect.w, quickRect.h, 7);
+      ctx.fillStyle = quickHover ? 'rgba(38, 28, 64, 0.94)' : 'rgba(13, 17, 28, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = quickHover ? 'rgba(255, 209, 102, 0.85)' : 'rgba(255, 209, 102, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = quickHover ? '#fef3c7' : '#e2e8f0';
+      ctx.font = '700 12.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Quick Descend as Kaelen', quickRect.x + quickRect.w / 2, quickRect.y + quickRect.h / 2 + 0.5);
+      ctx.restore();
+    }
+
     if (G.hasCheckpointSave) {
-      const contRect = { x: lx, y: btnY + 62, w: 320, h: 40 };
+      const contRect = { x: lx, y: btnY + 112, w: 320, h: 40 };
       const contHover = mouse &&
         mouse.x >= contRect.x && mouse.x <= contRect.x + contRect.w &&
         mouse.y >= contRect.y && mouse.y <= contRect.y + contRect.h;
@@ -12665,7 +12987,7 @@ html, body {
     }
 
     // Subtle unboxed Expedition Codex scope line
-    const whisperY = btnY + (G.hasCheckpointSave ? 120 : 74);
+    const whisperY = btnY + (G.hasCheckpointSave ? 170 : 124);
     const wCount = WEAPONS ? WEAPONS.length : 49;
     const mCount = MONSTERS ? Object.keys(MONSTERS).length : 29;
     const bCount = FLOOR_BOSSES ? Object.keys(FLOOR_BOSSES).length : 12;
@@ -14448,7 +14770,7 @@ html, body {
       statPoints: 0,
       stats: mergedStats,
       powers: {},
-      items: { potion: 2, scroll: 0, bomb: 0, elixir: 0 },
+      items: { potion: 3, scroll: 0, bomb: 0, elixir: 0 },
       weapon: (csOverride && csOverride.starterWeapon) ? { ...csOverride.starterWeapon } : { ...cls.weapon },
       armor: ARMORS[0],
       statuses: {},
@@ -14477,7 +14799,7 @@ html, body {
       p.stats = { STR: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0, ...(sp.stats || {}) };
       for (const k of Object.keys(p.stats)) p.stats[k] = Math.min(STAT_CAP || 10, p.stats[k] || 0);
       p.powers = { ...(sp.powers || {}) };
-      p.items = { potion: 2, scroll: 0, bomb: 0, elixir: 0, ...(sp.items || {}) };
+      p.items = { potion: 3, scroll: 0, bomb: 0, elixir: 0, ...(sp.items || {}) };
       if (sp.weapon) p.weapon = sp.weapon;
       if (sp.armor) p.armor = sp.armor;
     }
@@ -14829,7 +15151,10 @@ html, body {
     if (key === 'potion') {
       const bonus = prog.powerRank(p, 'alchemist_bag') * 20;
       const healMult = chem.healMultiplier ? chem.healMultiplier(p) : 1;
-      const heal = Math.max(12, Math.round((45 + bonus) * healMult));
+      // Tonic scales with max HP so it stays relevant as floors deepen:
+      // max(35, 30% of max HP), plus Alchemist Pouch bonus.
+      const baseHeal = Math.max(35, Math.round(p.maxHp * 0.30));
+      const heal = Math.max(12, Math.round((baseHeal + bonus) * healMult));
       const before = p.hp;
       p.hp = Math.min(p.maxHp, p.hp + heal);
       const healed = Math.round(p.hp - before);
@@ -14909,6 +15234,7 @@ html, body {
         combat.spawnGearDrop(G, prop.x + 18, prop.y, 'weapon', ent.rollLootWeapon(G.rng.loot, G.depth, p.stats.LUK, p));
         combat.emitRing(G, prop.x, prop.y, 64, '#ffd166', 0.36);
         combat.addLog(G, 'Opened Treasure Chest!', '#ffd166');
+        if (ED.barks) ED.barks.trigger(G, 'chest');
         return true;
       }
       if (prop.kind === 'shrine' && !prop.used) {
@@ -14926,6 +15252,7 @@ html, body {
         audio.playSfx('power');
         combat.emitRing(G, prop.x, prop.y, 90, '#5eead4', 0.42);
         combat.addLog(G, 'Shrine of Lanterns restored full HP & Ward!', '#5eead4');
+        if (ED.barks) ED.barks.trigger(G, 'shrine');
         return true;
       }
       if (prop.kind === 'merchant') {
@@ -15460,6 +15787,21 @@ html, body {
 
     combat.updatePlayerAttack(G, simDt);
     combat.updateMonsters(G, simDt);
+    if (ED.barks) ED.barks.tick(G, simDt);
+    // Boss/key-bearer intro framing, once per monster.
+    for (const m of G.monsters) {
+      if (m.hp <= 0 || !(m.boss || m.keyBearer || m.kind === 'warden') || m._engageBanner) continue;
+      if (m.alert || dist(p.x, p.y, m.x, m.y) < 380) {
+        m._engageBanner = true;
+        if (ED.barks) {
+          ED.barks.showBanner(G, `⚔ ${(m.name || 'Guardian').toUpperCase()}`,
+            m.kind === 'warden' ? 'Final Boss · 12/12' : m.boss ? `Floor Boss ${m.bossIndex || ''}/12 · holds the Brass Key` : 'Key Bearer · holds the Brass Key',
+            m.color || '#ffd166');
+          ED.barks.trigger(G, 'bossEngage');
+        }
+        audio.playSfx('boss');
+      }
+    }
     combat.updateProjectiles(G, simDt);
     updateAllies(simDt);
 
@@ -15772,6 +16114,9 @@ html, body {
         G.charSelect.bonusStats = { STR: 0, AGI: 0, VIT: 0, INT: 0, LUK: 0 };
         G.charSelect.bonusPointsLeft = STARTING_ALLOC_POINTS || 4;
       }
+    } else if (action === 'quick_descend') {
+      G.charSelect = makeCharSelectFromPreset('kaelen');
+      startRun(G.selectedMode || 'explore');
     } else if (action === 'launch_descent') {
       startRun(G.selectedMode || 'explore');
     } else if (action === 'start_mode') {
